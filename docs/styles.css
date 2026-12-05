@@ -148,37 +148,12 @@ code {
   z-index: 1;
 }
 
+.stage-canvas--scenery {
+  z-index: 24;
+}
+
 .stage-canvas--front {
   z-index: 30;
-}
-
-/* Snowy ground ridge along the bottom of the screen */
-.snow-horizon {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 24px;
-  z-index: 25;
-  pointer-events: none;
-  background: linear-gradient(
-    180deg,
-    rgba(205, 232, 255, 0) 0%,
-    rgba(210, 234, 255, 0.12) 38%,
-    rgba(226, 242, 255, 0.24) 75%,
-    rgba(235, 247, 255, 0.34) 100%
-  );
-  border-top: 1px solid rgba(226, 244, 255, 0.14);
-  backdrop-filter: blur(6px);
-}
-
-.snow-drift {
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(280px 18px at 14% 100%, rgba(242, 250, 255, 0.35), transparent 72%),
-    radial-gradient(360px 22px at 52% 100%, rgba(235, 247, 255, 0.28), transparent 72%),
-    radial-gradient(300px 18px at 88% 100%, rgba(242, 250, 255, 0.34), transparent 72%);
 }
 
 /* ===========================

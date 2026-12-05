@@ -96,10 +96,12 @@
   // Canvases & Viewport Sizing
   // ===========================
   const snowCanvas = document.getElementById("snow-canvas");
+  const sceneryCanvas = document.getElementById("scenery-canvas");
   const colonyCanvas = document.getElementById("colony-canvas");
   if (!snowCanvas || !colonyCanvas) return;
 
   const snowCtx = snowCanvas.getContext("2d");
+  const sceneryCtx = sceneryCanvas ? sceneryCanvas.getContext("2d") : null;
   const ctx = colonyCanvas.getContext("2d");
 
   let viewW = window.innerWidth;
@@ -111,7 +113,8 @@
     viewH = window.innerHeight;
     dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-    [snowCanvas, colonyCanvas].forEach((c) => {
+    [snowCanvas, sceneryCanvas, colonyCanvas].forEach((c) => {
+      if (!c) return;
       c.width = Math.round(viewW * dpr);
       c.height = Math.round(viewH * dpr);
       c.style.width = `${viewW}px`;
@@ -119,6 +122,7 @@
     });
 
     snowCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (sceneryCtx) sceneryCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
@@ -176,7 +180,7 @@
   }
 
   function getFloorY() {
-    return viewH - 9;
+    return viewH - 13;
   }
 
   // ===========================
@@ -291,6 +295,7 @@
   function spawnInitialColony() {
     refreshSurfaces();
     const previewSurface = cachedSurfaces.find((s) => s.top > 120 && s.top < viewH - 120) || null;
+    const guaranteedRoles = ["Chef", "King", "DJ", "Santa", "Sleepy", "Baby"];
     for (let i = 0; i < INITIAL_PENGUINS; i++) {
       let x = 60 + ((viewW - 120) * ((i + 0.5) / INITIAL_PENGUINS)) + (-20 + Math.random() * 40);
       let y = -30 - Math.random() * 200;
@@ -312,6 +317,7 @@
       const p = createPenguin({
         x: Math.max(40, Math.min(viewW - 40, x)),
         y,
+        role: i < guaranteedRoles.length ? guaranteedRoles[i] : undefined,
         initialState
       });
       if (initialState === "walker") {
@@ -748,67 +754,494 @@
     }
   }
 
+  // ===========================
+  // Winter Ground Scenery (Trees, Igloo, Lanterns, Snowman & Snow Banks)
+  // ===========================
+  function drawPineTree(g, x, baseY, height, width, lightPhase, withLights) {
+    g.save();
+    // Wooden trunk tucked into the snow
+    const trunkW = Math.max(3, width * 0.14);
+    const trunkH = Math.max(6, height * 0.14);
+    g.fillStyle = "#2b2024";
+    g.fillRect(x - trunkW / 2, baseY - trunkH + 2, trunkW, trunkH);
+
+    // 4 layered evergreen tiers with crisp scalloped snow caps
+    const tiers = height >= 60 ? 4 : 3;
+    const canopyBase = baseY - trunkH * 0.65;
+    const canopyH = height - trunkH * 0.55;
+
+    for (let t = 0; t < tiers; t++) {
+      const frac = t / tiers;
+      const tierBottom = canopyBase - canopyH * (frac * 0.72);
+      const tierTop = canopyBase - canopyH * Math.min(1, frac * 0.72 + 0.44);
+      const halfW = (width * 0.5) * (1 - frac * 0.62);
+
+      // Deep Nordic spruce bough
+      g.fillStyle = t % 2 === 0 ? "#132f45" : "#183b54";
+      g.beginPath();
+      g.moveTo(x, tierTop);
+      g.lineTo(x + halfW, tierBottom);
+      g.quadraticCurveTo(x, tierBottom + 3, x - halfW, tierBottom);
+      g.closePath();
+      g.fill();
+
+      // Subtle moonlit edge highlight on left bough
+      g.fillStyle = "rgba(116, 188, 232, 0.12)";
+      g.beginPath();
+      g.moveTo(x, tierTop);
+      g.lineTo(x - halfW * 0.25, tierBottom);
+      g.lineTo(x - halfW, tierBottom);
+      g.closePath();
+      g.fill();
+
+      // Snow blanket resting on upper half of the tier
+      const snowY = tierTop + (tierBottom - tierTop) * 0.54;
+      const snowHalfW = halfW * 0.56;
+      g.fillStyle = "rgba(222, 240, 255, 0.86)";
+      g.beginPath();
+      g.moveTo(x, tierTop);
+      g.lineTo(x + snowHalfW, snowY);
+      g.quadraticCurveTo(x + snowHalfW * 0.45, snowY + 3.5, x, snowY + 1);
+      g.quadraticCurveTo(x - snowHalfW * 0.45, snowY + 3.5, x - snowHalfW, snowY);
+      g.closePath();
+      g.fill();
+
+      // Warm twinkling fairy lights on feature trees
+      if (withLights && t < tiers - 1) {
+        const bulbs = 3;
+        for (let b = 0; b < bulbs; b++) {
+          const bf = (b + 0.5) / bulbs;
+          const bx = x - halfW * 0.62 + halfW * 1.24 * bf;
+          const by = tierBottom - 3 - Math.sin(bf * Math.PI) * 3;
+          const twinkle = 0.55 + 0.45 * Math.sin(lightPhase * 2.4 + t * 2.1 + b * 1.7);
+          const color = (t + b) % 2 === 0 ? `rgba(255, 206, 108, ${twinkle.toFixed(2)})` : `rgba(126, 224, 255, ${twinkle.toFixed(2)})`;
+          g.fillStyle = color;
+          g.beginPath();
+          g.arc(bx, by, 1.7, 0, Math.PI * 2);
+          g.fill();
+        }
+      }
+    }
+    g.restore();
+  }
+
+  function drawIgloo(g, x, baseY, scale, nowSec) {
+    g.save();
+    const r = 27 * scale;
+    const pulse = 0.88 + 0.12 * Math.sin(nowSec * 1.9);
+
+    // Warm golden doorway spill onto snow
+    const glow = g.createRadialGradient(x + r * 0.25, baseY - 4 * scale, 2, x + r * 0.25, baseY - 2 * scale, 34 * scale);
+    glow.addColorStop(0, `rgba(255, 188, 92, ${(0.34 * pulse).toFixed(2)})`);
+    glow.addColorStop(1, "rgba(255, 188, 92, 0)");
+    g.fillStyle = glow;
+    g.beginPath();
+    g.arc(x + r * 0.25, baseY - 2 * scale, 34 * scale, 0, Math.PI * 2);
+    g.fill();
+
+    // Main icy dome
+    const domeGrad = g.createLinearGradient(x - r, baseY - r, x + r, baseY);
+    domeGrad.addColorStop(0, "#d8eeff");
+    domeGrad.addColorStop(0.55, "#a9cbe8");
+    domeGrad.addColorStop(1, "#7298bd");
+    g.fillStyle = domeGrad;
+    g.beginPath();
+    g.arc(x, baseY, r, Math.PI, 0, false);
+    g.closePath();
+    g.fill();
+
+    // Subtle ice block seam arcs
+    g.strokeStyle = "rgba(42, 74, 112, 0.28)";
+    g.lineWidth = 1;
+    for (let row = 1; row <= 2; row++) {
+      const ry = baseY - r * (row * 0.34);
+      const halfSpan = Math.sqrt(Math.max(0, r * r - (baseY - ry) * (baseY - ry)));
+      g.beginPath();
+      g.moveTo(x - halfSpan, ry);
+      g.lineTo(x + halfSpan, ry);
+      g.stroke();
+    }
+
+    // Entrance tunnel + warm glowing doorway
+    const doorX = x + r * 0.36;
+    const doorR = 10.5 * scale;
+    g.fillStyle = "#bfdcf5";
+    g.beginPath();
+    g.arc(doorX, baseY, doorR + 3 * scale, Math.PI, 0, false);
+    g.closePath();
+    g.fill();
+
+    const innerGrad = g.createRadialGradient(doorX, baseY - 4 * scale, 1, doorX, baseY - 2 * scale, doorR);
+    innerGrad.addColorStop(0, `rgba(255, 224, 146, ${(0.95 * pulse).toFixed(2)})`);
+    innerGrad.addColorStop(0.65, `rgba(244, 152, 62, ${(0.88 * pulse).toFixed(2)})`);
+    innerGrad.addColorStop(1, "rgba(110, 56, 26, 0.92)");
+    g.fillStyle = innerGrad;
+    g.beginPath();
+    g.arc(doorX, baseY, doorR * 0.86, Math.PI, 0, false);
+    g.closePath();
+    g.fill();
+    g.restore();
+  }
+
+  function drawLantern(g, x, baseY, height, nowSec) {
+    g.save();
+    const lampY = baseY - height;
+    const pulse = 0.9 + 0.1 * Math.sin(nowSec * 2.5 + x * 0.02);
+
+    // Warm golden halo
+    const halo = g.createRadialGradient(x, lampY, 2, x, lampY, 46);
+    halo.addColorStop(0, `rgba(255, 214, 126, ${(0.46 * pulse).toFixed(2)})`);
+    halo.addColorStop(0.45, `rgba(255, 182, 86, ${(0.16 * pulse).toFixed(2)})`);
+    halo.addColorStop(1, "rgba(255, 182, 86, 0)");
+    g.fillStyle = halo;
+    g.beginPath();
+    g.arc(x, lampY, 46, 0, Math.PI * 2);
+    g.fill();
+
+    // Slender wrought-iron post
+    g.fillStyle = "#1c283d";
+    g.fillRect(x - 1.5, lampY + 4, 3, height - 4);
+    g.fillRect(x - 4.5, baseY - 4, 9, 4);
+
+    // Lantern housing + glowing pane
+    g.fillStyle = "#ffdb8a";
+    g.beginPath();
+    g.roundRect(x - 4, lampY - 4, 8, 9, 2);
+    g.fill();
+
+    // Lantern dark roof + tiny snow cap
+    g.fillStyle = "#1c283d";
+    g.beginPath();
+    g.moveTo(x - 7, lampY - 3);
+    g.lineTo(x, lampY - 9);
+    g.lineTo(x + 7, lampY - 3);
+    g.closePath();
+    g.fill();
+
+    g.fillStyle = "#e6f4ff";
+    g.beginPath();
+    g.moveTo(x - 5.5, lampY - 4.5);
+    g.lineTo(x, lampY - 9.5);
+    g.lineTo(x + 5.5, lampY - 4.5);
+    g.closePath();
+    g.fill();
+    g.restore();
+  }
+
+  function drawSnowman(g, x, baseY, scale) {
+    g.save();
+    const s = scale;
+    // Bottom, middle, head snowballs
+    g.fillStyle = "#d9ecfc";
+    g.beginPath();
+    g.arc(x, baseY - 8 * s, 10 * s, 0, Math.PI * 2);
+    g.fill();
+
+    g.fillStyle = "#e7f4ff";
+    g.beginPath();
+    g.arc(x, baseY - 21 * s, 7.5 * s, 0, Math.PI * 2);
+    g.fill();
+
+    g.fillStyle = "#f2f9ff";
+    g.beginPath();
+    g.arc(x, baseY - 31 * s, 5.5 * s, 0, Math.PI * 2);
+    g.fill();
+
+    // Cozy red scarf
+    g.fillStyle = "#e84b5c";
+    g.fillRect(x - 5.5 * s, baseY - 26.5 * s, 11 * s, 2.8 * s);
+    g.fillRect(x + 2.5 * s, baseY - 25 * s, 2.5 * s, 6.5 * s);
+
+    // Tiny black top hat
+    g.fillStyle = "#182131";
+    g.fillRect(x - 6.5 * s, baseY - 36.5 * s, 13 * s, 2 * s);
+    g.fillRect(x - 4.2 * s, baseY - 43 * s, 8.4 * s, 6.8 * s);
+    g.fillStyle = "#e84b5c";
+    g.fillRect(x - 4.2 * s, baseY - 38 * s, 8.4 * s, 1.4 * s);
+
+    // Eyes, buttons & carrot nose
+    g.fillStyle = "#131b2b";
+    g.beginPath();
+    g.arc(x - 2 * s, baseY - 32 * s, 1 * s, 0, Math.PI * 2);
+    g.arc(x + 2 * s, baseY - 32 * s, 1 * s, 0, Math.PI * 2);
+    g.arc(x, baseY - 20.5 * s, 1.1 * s, 0, Math.PI * 2);
+    g.arc(x, baseY - 16.5 * s, 1.1 * s, 0, Math.PI * 2);
+    g.fill();
+
+    g.fillStyle = "#ff8b2b";
+    g.beginPath();
+    g.moveTo(x, baseY - 30.2 * s);
+    g.lineTo(x + 5.5 * s, baseY - 29.4 * s);
+    g.lineTo(x, baseY - 28.4 * s);
+    g.closePath();
+    g.fill();
+    g.restore();
+  }
+
+  function drawIceCrystals(g, x, baseY, scale) {
+    g.save();
+    const shards = [
+      { dx: -7, h: 15, w: 5, c: "rgba(116, 206, 255, 0.45)" },
+      { dx: 0, h: 22, w: 6.5, c: "rgba(164, 228, 255, 0.56)" },
+      { dx: 7, h: 13, w: 4.5, c: "rgba(96, 186, 245, 0.42)" }
+    ];
+    for (let i = 0; i < shards.length; i++) {
+      const sh = shards[i];
+      const sx = x + sh.dx * scale;
+      const shH = sh.h * scale;
+      const shW = sh.w * scale;
+      g.fillStyle = sh.c;
+      g.beginPath();
+      g.moveTo(sx, baseY - shH);
+      g.lineTo(sx + shW, baseY - shH * 0.3);
+      g.lineTo(sx + shW * 0.65, baseY);
+      g.lineTo(sx - shW * 0.65, baseY);
+      g.lineTo(sx - shW, baseY - shH * 0.35);
+      g.closePath();
+      g.fill();
+    }
+    g.restore();
+  }
+
+  function drawSnowRock(g, x, baseY, rx, ry) {
+    g.save();
+    g.fillStyle = "#253957";
+    g.beginPath();
+    g.ellipse(x, baseY - ry * 0.35, rx, ry, 0, Math.PI, 0, false);
+    g.closePath();
+    g.fill();
+
+    g.fillStyle = "rgba(222, 240, 255, 0.85)";
+    g.beginPath();
+    g.ellipse(x - rx * 0.08, baseY - ry * 0.65, rx * 0.72, ry * 0.45, -0.08, Math.PI, 0, false);
+    g.closePath();
+    g.fill();
+    g.restore();
+  }
+
+  function renderScenery(nowSec) {
+    if (!sceneryCtx) return;
+    const g = sceneryCtx;
+    g.clearRect(0, 0, viewW, viewH);
+
+    const floorY = getFloorY();
+    const wideDesktop = viewW >= 1180;
+    const mediumScreen = viewW >= 780;
+
+    // 1. Soft distant snow dunes along the bottom edge
+    g.fillStyle = "rgba(20, 36, 62, 0.72)";
+    g.beginPath();
+    g.moveTo(0, viewH);
+    g.lineTo(0, floorY - 12);
+    g.bezierCurveTo(viewW * 0.16, floorY - 30, viewW * 0.34, floorY - 4, viewW * 0.52, floorY - 14);
+    g.bezierCurveTo(viewW * 0.72, floorY - 24, viewW * 0.86, floorY - 32, viewW, floorY - 14);
+    g.lineTo(viewW, viewH);
+    g.closePath();
+    g.fill();
+
+    // 2. Decorative Arctic village props — taller features frame the left & right edges,
+    //    subtle low saplings & rocks dot the center so page content stays 100% readable!
+    if (wideDesktop) {
+      // Left margin grove: pines + cozy glowing igloo + lantern
+      drawPineTree(g, 38, floorY + 2, 92, 46, nowSec, true);
+      drawPineTree(g, 76, floorY + 2, 66, 34, nowSec + 1, false);
+      drawIgloo(g, 134, floorY + 1, 0.95, nowSec);
+      drawLantern(g, 184, floorY + 1, 60, nowSec);
+      drawSnowRock(g, 14, floorY + 2, 16, 10);
+
+      // Right margin grove (positioned cleanly around the floating playground dock)
+      drawPineTree(g, viewW - 36, floorY + 2, 96, 48, nowSec + 2, true);
+      drawPineTree(g, viewW - 76, floorY + 2, 64, 34, nowSec + 3, false);
+      drawSnowman(g, viewW - 118, floorY + 2, 0.92);
+      drawIceCrystals(g, viewW - 154, floorY + 2, 0.95);
+    } else if (mediumScreen) {
+      drawPineTree(g, 32, floorY + 2, 66, 34, nowSec, true);
+      drawIgloo(g, 82, floorY + 1, 0.75, nowSec);
+      drawPineTree(g, viewW - 34, floorY + 2, 68, 34, nowSec + 1, true);
+      drawSnowman(g, viewW - 78, floorY + 2, 0.75);
+    } else {
+      // Compact mobile winter framing
+      drawPineTree(g, 24, floorY + 2, 46, 24, nowSec, false);
+      drawPineTree(g, viewW - 24, floorY + 2, 48, 25, nowSec + 1, false);
+    }
+
+    // Subtle low ground details across the walking path (short saplings, frosted rocks & crystals)
+    if (viewW >= 620) {
+      drawSnowRock(g, viewW * 0.27, floorY + 2, 13, 8);
+      drawPineTree(g, viewW * 0.30, floorY + 2, 34, 19, nowSec + 0.5, false);
+      drawIceCrystals(g, viewW * 0.50, floorY + 2, 0.72);
+      drawPineTree(g, viewW * 0.67, floorY + 2, 32, 18, nowSec + 1.5, false);
+      drawSnowRock(g, viewW * 0.70, floorY + 2, 11, 7);
+    }
+
+    // 3. Sculpted frosted snow ground shelf where penguins stroll
+    const snowGrad = g.createLinearGradient(0, floorY - 5, 0, viewH);
+    snowGrad.addColorStop(0, "rgba(228, 244, 255, 0.88)");
+    snowGrad.addColorStop(0.35, "rgba(186, 218, 246, 0.78)");
+    snowGrad.addColorStop(1, "rgba(128, 168, 214, 0.72)");
+
+    g.fillStyle = snowGrad;
+    g.beginPath();
+    g.moveTo(0, viewH);
+    g.lineTo(0, floorY - 1);
+    g.bezierCurveTo(viewW * 0.2, floorY - 5, viewW * 0.35, floorY + 2, viewW * 0.5, floorY - 2);
+    g.bezierCurveTo(viewW * 0.68, floorY - 5, viewW * 0.85, floorY + 2, viewW, floorY - 2);
+    g.lineTo(viewW, viewH);
+    g.closePath();
+    g.fill();
+
+    // Crisp moonlit frost rim across the snow surface
+    g.strokeStyle = "rgba(245, 252, 255, 0.65)";
+    g.lineWidth = 1.25;
+    g.beginPath();
+    g.moveTo(0, floorY - 1);
+    g.bezierCurveTo(viewW * 0.2, floorY - 5, viewW * 0.35, floorY + 2, viewW * 0.5, floorY - 2);
+    g.bezierCurveTo(viewW * 0.68, floorY - 5, viewW * 0.85, floorY + 2, viewW, floorY - 2);
+    g.stroke();
+  }
+
   function drawAccessory(p, drawX, drawY, size) {
-    const cx = drawX + size * 0.5;
-    const topY = drawY + size * 0.14;
-    const faceOffset = p.dir === 1 ? size * 0.05 : -size * 0.05;
+    const hideHat = p.state === "floater";
+    const dirSign = p.dir === 1 ? 1 : -1;
+    // In walker.png, the black head dome sits slightly back from the protruding orange beak
+    const headX = drawX + size * 0.5 - (hideHat ? 0 : dirSign * size * 0.055);
+    const crownY = drawY + size * 0.145;
 
     ctx.save();
-    if (p.role === "King") {
-      // Golden 3-point crown
-      ctx.fillStyle = "#f9c742";
-      ctx.strokeStyle = "#8a5a00";
-      ctx.lineWidth = 1.1;
+    if (p.role === "King" && !hideHat) {
+      // Snug proportional golden crown with 3 points & ruby centerpiece (matching DCompOverlayWindow.cs)
+      const hw = size * 0.135;
+      const bandTop = crownY - size * 0.032;
+      const bandBottom = crownY + size * 0.038;
+      const tipSide = crownY - size * 0.095;
+      const tipMid = crownY - size * 0.125;
+
+      const goldGrad = ctx.createLinearGradient(headX - hw, tipMid, headX + hw, bandBottom);
+      goldGrad.addColorStop(0, "#ffe47a");
+      goldGrad.addColorStop(0.55, "#f7c234");
+      goldGrad.addColorStop(1, "#d99816");
+      ctx.fillStyle = goldGrad;
+      ctx.strokeStyle = "rgba(122, 74, 6, 0.72)";
+      ctx.lineWidth = 0.85;
+      ctx.lineJoin = "round";
+
       ctx.beginPath();
-      ctx.moveTo(cx - 8, topY + 2);
-      ctx.lineTo(cx - 9, topY - 6);
-      ctx.lineTo(cx - 3.5, topY - 2);
-      ctx.lineTo(cx, topY - 8);
-      ctx.lineTo(cx + 3.5, topY - 2);
-      ctx.lineTo(cx + 9, topY - 6);
-      ctx.lineTo(cx + 8, topY + 2);
+      ctx.moveTo(headX - hw, bandBottom);
+      ctx.lineTo(headX - hw * 1.05, tipSide);
+      ctx.lineTo(headX - hw * 0.42, bandTop);
+      ctx.lineTo(headX, tipMid);
+      ctx.lineTo(headX + hw * 0.42, bandTop);
+      ctx.lineTo(headX + hw * 1.05, tipSide);
+      ctx.lineTo(headX + hw, bandBottom);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-    } else if (p.role === "Chef") {
-      // Crisp white chef toque
-      ctx.fillStyle = "#f6f9ff";
-      ctx.strokeStyle = "rgba(35, 50, 75, 0.45)";
-      ctx.lineWidth = 1;
+
+      // Crimson ruby centerpiece gem
+      ctx.fillStyle = "#f53858";
       ctx.beginPath();
-      ctx.arc(cx - 4.5, topY - 4, 4.5, 0, Math.PI * 2);
-      ctx.arc(cx + 4.5, topY - 4, 4.5, 0, Math.PI * 2);
-      ctx.arc(cx, topY - 6.5, 5.2, 0, Math.PI * 2);
+      ctx.arc(headX, bandBottom - size * 0.032, Math.max(1.4, size * 0.034), 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillRect(cx - 6.5, topY - 3, 13, 5);
-      ctx.strokeRect(cx - 6.5, topY - 3, 13, 5);
-    } else if (p.role === "DJ") {
-      // Neon cyan headphones
-      ctx.strokeStyle = "#4be3ff";
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.arc(cx, topY + 3, 9.5, Math.PI * 1.05, Math.PI * 1.95);
-      ctx.stroke();
-      ctx.fillStyle = "#ff4e9b";
-      ctx.fillRect(cx - 11.5, topY + 2, 3.6, 7);
-      ctx.fillRect(cx + 7.9, topY + 2, 3.6, 7);
-    } else if (p.role === "Sleepy") {
-      // Cozy nightcap
-      ctx.fillStyle = "#5c8dff";
-      ctx.beginPath();
-      ctx.moveTo(cx - 7, topY + 2);
-      ctx.quadraticCurveTo(cx + faceOffset * -1.8, topY - 10, cx - faceOffset * 2.5, topY - 3);
-      ctx.lineTo(cx + 7, topY + 2);
-      ctx.closePath();
-      ctx.fill();
+    } else if (p.role === "Chef" && !hideHat) {
+      // Fluffy, snug chef toque sitting cleanly above eyes & beak (no harsh dark outline box)
+      const bandW = size * 0.24;
+      const bandH = size * 0.075;
+      const bandY = crownY - size * 0.032;
+
+      // Soft white cloud puffs behind/above the headband
       ctx.fillStyle = "#ffffff";
       ctx.beginPath();
-      ctx.arc(cx - faceOffset * 2.5, topY - 3, 2.5, 0, Math.PI * 2);
+      ctx.arc(headX - size * 0.085, bandY - size * 0.025, size * 0.074, 0, Math.PI * 2);
+      ctx.arc(headX + size * 0.085, bandY - size * 0.025, size * 0.074, 0, Math.PI * 2);
+      ctx.arc(headX, bandY - size * 0.062, size * 0.09, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Clean pearl-gray chef headband
+      ctx.fillStyle = "#d9e4f2";
+      ctx.beginPath();
+      ctx.roundRect(headX - bandW / 2, bandY, bandW, bandH, 1.8);
+      ctx.fill();
+
+      // Delicate bottom seam
+      ctx.fillStyle = "rgba(128, 152, 182, 0.55)";
+      ctx.fillRect(headX - bandW / 2 + 1, bandY + bandH - 1.2, bandW - 2, 1.1);
+    } else if (p.role === "DJ") {
+      // Sleek sunglasses over the eye + snug skull-hugging cyan headset & single side earcup (behind eye!)
+      const eyeX = headX + (hideHat ? 0 : dirSign * size * 0.095);
+      const eyeY = drawY + size * 0.215;
+      const shadesW = size * 0.185;
+      const shadesH = size * 0.072;
+
+      ctx.fillStyle = "rgba(12, 18, 30, 0.95)";
+      ctx.beginPath();
+      ctx.roundRect(eyeX - shadesW / 2, eyeY - shadesH / 2, shadesW, shadesH, 2);
+      ctx.fill();
+
+      // Subtle cyan lens highlight
+      ctx.fillStyle = "rgba(92, 224, 255, 0.52)";
+      ctx.fillRect(eyeX - shadesW * 0.34, eyeY - shadesH * 0.25, shadesW * 0.26, 1.2);
+
+      if (!hideHat) {
+        const earX = headX - dirSign * size * 0.055;
+        const earY = drawY + size * 0.235;
+
+        // Snug headband hugging the top of the black skull
+        ctx.strokeStyle = "#2edbff";
+        ctx.lineWidth = 2.0;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(earX, earY - size * 0.04);
+        ctx.quadraticCurveTo(headX - dirSign * size * 0.02, crownY - size * 0.045, headX + dirSign * size * 0.065, crownY + size * 0.01);
+        ctx.stroke();
+
+        // Side earcup positioned cleanly on the side of the head (never over the beak!)
+        ctx.fillStyle = "#16263d";
+        ctx.beginPath();
+        ctx.ellipse(earX, earY, size * 0.072, size * 0.088, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#2edbff";
+        ctx.beginPath();
+        ctx.ellipse(earX, earY, size * 0.056, size * 0.07, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#ff46a6";
+        ctx.beginPath();
+        ctx.ellipse(earX, earY, size * 0.029, size * 0.038, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (p.role === "Sleepy" && !hideHat) {
+      // Cozy drooping nightcap centered on the skull
+      const capTipX = headX - dirSign * size * 0.19;
+      const capTipY = crownY + size * 0.075;
+      ctx.fillStyle = "#5b74e8";
+      ctx.beginPath();
+      ctx.moveTo(headX - size * 0.12, crownY + size * 0.035);
+      ctx.quadraticCurveTo(headX - dirSign * size * 0.06, crownY - size * 0.11, capTipX, capTipY);
+      ctx.lineTo(headX + size * 0.11, crownY + size * 0.035);
+      ctx.closePath();
+      ctx.fill();
+
+      // White fluffy pom-pom at the cap tip
+      ctx.fillStyle = "#fff6e5";
+      ctx.beginPath();
+      ctx.arc(capTipX, capTipY, Math.max(2.1, size * 0.052), 0, Math.PI * 2);
       ctx.fill();
     } else if (p.role === "Baby") {
-      // Little warm scarf
-      ctx.fillStyle = "#ff5b6c";
-      ctx.fillRect(cx - 6, drawY + size * 0.46, 12, 3.2);
+      // Cozy coral/cyan neck scarf with trailing tail behind neck
+      const neckY = drawY + size * 0.455;
+      ctx.fillStyle = "#48dce8";
+      ctx.beginPath();
+      ctx.roundRect(headX - size * 0.145, neckY, size * 0.29, size * 0.078, 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "#48dce8";
+      ctx.lineWidth = Math.max(1.8, size * 0.065);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(headX - dirSign * size * 0.12, neckY + size * 0.04);
+      ctx.lineTo(headX - dirSign * size * 0.21, neckY + size * 0.145);
+      ctx.stroke();
     }
     ctx.restore();
   }
@@ -1141,8 +1574,10 @@
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
     lastTs = now;
 
+    const nowSec = now / 1000;
     refreshSurfaces();
-    renderSnow(dt, now / 1000);
+    renderSnow(dt, nowSec);
+    renderScenery(nowSec);
     stepFishes(dt);
     stepPenguins(dt);
     stepParticles(dt);
