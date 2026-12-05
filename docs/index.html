@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WinPenguins — Classic Desktop Companions, Rebuilt for Windows 11</title>
+  <meta name="description" content="Hardware-accelerated desktop penguins for Windows 10 &amp; 11 with 100 unique personalities, Direct2D + DirectComposition 240 Hz rendering, desktop toys, and falling snow. Free and open source (GPL v2).">
+  <meta name="theme-color" content="#0b1324">
+  <link rel="icon" type="image/png" href="./assets/sprites/icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <!-- Atmospheric winter sky, aurora shimmer & drifting background snowfall -->
+  <div class="sky-backdrop" aria-hidden="true">
+    <div class="aurora aurora-a"></div>
+    <div class="aurora aurora-b"></div>
+    <div class="stars-layer"></div>
+  </div>
+  <canvas id="snow-canvas" class="stage-canvas stage-canvas--back" aria-hidden="true"></canvas>
+
+  <!-- Live interactive WinPenguins colony canvas (click-through everywhere except penguins & toys) -->
+  <canvas id="colony-canvas" class="stage-canvas stage-canvas--front" aria-hidden="true"></canvas>
+
+  <!-- Subtle snowy horizon + frosted winter shelf at the bottom edge of the viewport -->
+  <div class="snow-horizon" aria-hidden="true">
+    <div class="snow-drift"></div>
+  </div>
+
+  <!-- Top Navigation -->
+  <header class="topbar">
+    <div class="container topbar__inner">
+      <a class="brand" href="#top" aria-label="WinPenguins Home">
+        <img src="./assets/sprites/icon.png" alt="" width="28" height="28" class="brand__icon">
+        <span class="brand__name">WinPenguins</span>
+        <span class="version-pill" id="nav-version-pill">v2.3.0</span>
+      </a>
+
+      <nav class="topnav" aria-label="Primary navigation">
+        <a href="#features" class="topnav__link">Features</a>
+        <a href="#story" class="topnav__link">The Story</a>
+        <a href="https://github.com/FIMARx/winpenguins" target="_blank" rel="noopener noreferrer" class="topnav__link">Source</a>
+        <a href="https://github.com/FIMARx/winpenguins/releases/latest/download/WinPenguins.exe" class="topnav__cta" data-download-link>
+          Download
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero Section -->
+    <section class="hero">
+      <div class="container hero__inner">
+        <div class="hero__eyebrow">
+          <span class="eyebrow-dot" aria-hidden="true"></span>
+          <span>Windows 10 &amp; 11 x64</span>
+          <span class="eyebrow-sep" aria-hidden="true">·</span>
+          <span>Direct2D + DirectComposition</span>
+          <span class="eyebrow-sep" aria-hidden="true">·</span>
+          <span>Free &amp; Open Source</span>
+        </div>
+
+        <h1 class="hero__title">
+          Classic desktop penguins,<br>
+          <span class="hero__title-accent">rebuilt for Windows 11.</span>
+        </h1>
+
+        <p class="hero__subtitle">
+          Hardware-accelerated penguins with <strong>100 unique personalities</strong> that stroll across your windows,
+          chase fish snacks, react to cursor pets, and stay 100% click-through at up to 240&nbsp;Hz.
+        </p>
+
+        <!-- Primary Action Buttons -->
+        <div class="hero__actions" role="group" aria-label="Main actions">
+          <a
+            id="hero-download-btn"
+            href="https://github.com/FIMARx/winpenguins/releases/latest/download/WinPenguins.exe"
+            class="btn btn--primary"
+            data-download-link
+          >
+            <svg class="btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v12"></path>
+              <path d="m7 10 5 5 5-5"></path>
+              <path d="M5 21h14"></path>
+            </svg>
+            <span class="btn__text">
+              <span>Download WinPenguins</span>
+              <small id="hero-download-meta">v2.3.0 · Standalone win-x64 .exe</small>
+            </span>
+          </a>
+
+          <a
+            href="https://github.com/FIMARx/winpenguins"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn--secondary"
+          >
+            <svg class="btn__icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 2C6.477 2 2 6.59 2 12.253c0 4.53 2.865 8.373 6.839 9.729.5.094.682-.222.682-.493 0-.243-.009-.887-.014-1.741-2.782.62-3.369-1.375-3.369-1.375-.455-1.184-1.11-1.499-1.11-1.499-.908-.636.069-.623.069-.623 1.004.072 1.532 1.057 1.532 1.057.892 1.568 2.341 1.115 2.91.852.091-.663.35-1.115.636-1.372-2.221-.259-4.555-1.139-4.555-5.068 0-1.12.39-2.035 1.029-2.752-.103-.26-.446-1.304.098-2.718 0 0 .84-.276 2.75 1.051A9.35 9.35 0 0 1 12 6.844c.85.004 1.705.118 2.504.346 1.909-1.327 2.748-1.051 2.748-1.051.546 1.414.203 2.458.1 2.718.64.717 1.028 1.632 1.028 2.752 0 3.939-2.338 4.806-4.566 5.06.359.317.679.944.679 1.902 0 1.373-.012 2.48-.012 2.817 0 .274.18.592.688.492C19.138 20.622 22 16.782 22 12.253 22 6.59 17.523 2 12 2z"></path>
+            </svg>
+            <span>View Source Code</span>
+          </a>
+
+          <button type="button" id="read-story-btn" class="btn btn--story">
+            <svg class="btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
+              <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
+            </svg>
+            <span>Read the Story</span>
+          </button>
+        </div>
+
+        <div class="hero__meta">
+          <span>No runtime install needed</span>
+          <span class="meta-dot" aria-hidden="true">·</span>
+          <span>100% offline &amp; zero telemetry</span>
+          <span class="meta-dot" aria-hidden="true">·</span>
+          <a href="https://github.com/FIMARx/winpenguins/releases" target="_blank" rel="noopener noreferrer" id="releases-link">Releases &amp; SHA-256</a>
+          <span class="meta-dot" aria-hidden="true">·</span>
+          <button type="button" class="text-link-btn" id="smartscreen-info-btn">SmartScreen note</button>
+        </div>
+
+        <!-- Live Interactive Desktop Preview Window (penguins actually walk across this titlebar!) -->
+        <div class="showcase-window" data-penguin-surface="true" data-surface-label="preview">
+          <div class="showcase-window__bar">
+            <div class="showcase-window__title">
+              <img src="./assets/sprites/icon.png" alt="" width="16" height="16">
+              <span>WinPenguins v2.3.0 — Live Preview</span>
+            </div>
+            <div class="showcase-window__tabs" role="tablist" aria-label="Preview view">
+              <button type="button" class="win-tab is-active" role="tab" aria-selected="true" data-preview="desktop">
+                Desktop Overlay
+              </button>
+              <button type="button" class="win-tab" role="tab" aria-selected="false" data-preview="options">
+                Fluent Options UI
+              </button>
+            </div>
+            <div class="showcase-window__controls" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </div>
+          </div>
+          <div class="showcase-window__body">
+            <img
+              id="showcase-img-desktop"
+              src="./screenshots/desktop-showcase.png"
+              alt="WinPenguins running across a Windows 11 desktop with Crew roles, falling snow, fish snacks, portals, and trampolines"
+              class="showcase-img is-visible"
+              width="1280"
+              height="720"
+            >
+            <img
+              id="showcase-img-options"
+              src="./screenshots/options-ui.png"
+              alt="WinPenguins Windows 11 Fluent Options dialog with dark mode, Mood Presets, and Colony Roster"
+              class="showcase-img"
+              width="920"
+              height="700"
+              loading="lazy"
+            >
+          </div>
+          <div class="showcase-window__footer">
+            <span>Look up — penguins on this page land right on this window bar. Try petting, clicking, or dragging one!</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features Section -->
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">What Lives on Your Screen</span>
+          <h2 class="section-title">Small companions with real character.</h2>
+          <p class="section-lead">
+            Every feature was tuned to feel snappy, playful, and completely out of your way when you are working or gaming.
+          </p>
+        </div>
+
+        <div class="bento-grid">
+          <!-- Personality Card (Interactive) -->
+          <article class="glass-card glass-card--wide" data-penguin-surface="true">
+            <div class="card-head">
+              <span class="card-badge">Up to 100 Unique Penguins</span>
+              <h3>Personalities, Moods &amp; Colony Roster</h3>
+            </div>
+            <p class="card-copy">
+              No two active penguins share a name. Each one pairs an individual name with one of <strong>8 temperaments</strong>
+              and <strong>10 quirks</strong>, saved across restarts in <code>colony.json</code>. Rename favorites, inspect live moods
+              in the Colony Roster, or click a temperament below to summon one right now:
+            </p>
+            <div class="temperament-chips" role="group" aria-label="Summon a penguin by temperament">
+              <button type="button" class="temp-chip is-selected" data-temp="Cuddly">Cuddly</button>
+              <button type="button" class="temp-chip" data-temp="Grumpy">Grumpy</button>
+              <button type="button" class="temp-chip" data-temp="Shy">Shy</button>
+              <button type="button" class="temp-chip" data-temp="ThrillSeeker">Thrill-Seeker</button>
+              <button type="button" class="temp-chip" data-temp="Chill">Chill</button>
+              <button type="button" class="temp-chip" data-temp="Curious">Curious</button>
+              <button type="button" class="temp-chip" data-temp="Dramatic">Dramatic</button>
+              <button type="button" class="temp-chip" data-temp="Mischievous">Mischievous</button>
+            </div>
+            <p class="temp-preview" id="temperament-blurb" aria-live="polite">
+              <strong>Cuddly</strong> — Loves gentle cursor pets, leans into clicks with floating hearts, and hops right onto a still cursor.
+            </p>
+          </article>
+
+          <!-- Crew Roles -->
+          <article class="glass-card" data-penguin-surface="true">
+            <div class="card-head">
+              <span class="card-badge">Crew Roles</span>
+              <h3>7 Special Companions</h3>
+            </div>
+            <p class="card-copy">
+              Stack visual roles on top of any personality: <strong>Baby Pingu</strong>, <strong>King</strong>,
+              <strong>Chef</strong> (drops free fish snacks), <strong>Party DJ</strong>, <strong>Jetpack Acrobat</strong>,
+              <strong>Sleepyhead</strong>, and festive <strong>Santa</strong> walkers.
+            </p>
+          </article>
+
+          <!-- Desktop Toys & Snow -->
+          <article class="glass-card" data-penguin-surface="true">
+            <div class="card-head">
+              <span class="card-badge">Toys &amp; Weather</span>
+              <h3>Fish, Trampolines, Portals &amp; Snow</h3>
+            </div>
+            <p class="card-copy">
+              Drop <strong>Fish Snacks</strong> to melt grumpy moods, bounce colonies off <strong>Trampolines</strong>,
+              link <strong>Twin Portals</strong> across monitors, or turn on <strong>Let It Snow</strong> to cap your titlebars in winter frost.
+            </p>
+          </article>
+
+          <!-- Windows 11 Native Engineering -->
+          <article class="glass-card glass-card--wide" data-penguin-surface="true">
+            <div class="card-head">
+              <span class="card-badge">Windows 11 Native</span>
+              <h3>240&nbsp;Hz DirectComposition, Multi-Monitor &amp; Smart Auto-Pause</h3>
+            </div>
+            <p class="card-copy">
+              Built with per-monitor <code>PerMonitorV2</code> DPI scaling, 60/120/240&nbsp;Hz waitable-timer pacing,
+              WASAPI <strong>Dance to Music</strong> beat reactivity, custom GIF/Aseprite theme import, and automatic
+              zero-GPU sleep during fullscreen games, Focus Assist, OBS recording, Battery Saver, and Windows Lock.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- The Story Behind WinPenguins -->
+    <section id="story" class="section section--story">
+      <div class="container story-container">
+        <div class="section-header section-header--story">
+          <span class="section-kicker">The Story Behind WinPenguins</span>
+          <h2 class="section-title story-headline">Why we rebuilt a 25-year-old desktop toy from the ground up.</h2>
+          <p class="section-lead">
+            WinPenguins isn&rsquo;t a skin or a nostalgia wrapper &mdash; it&rsquo;s an answer to a simple question:
+            <em>what if classic desktop playfulness were engineered with modern Windows graphics discipline?</em>
+          </p>
+        </div>
+
+        <div class="story-chapters">
+          <article class="story-card" data-penguin-surface="true">
+            <div class="story-card__num">01</div>
+            <div class="story-card__body">
+              <h3>Where It Started: Pingus, XPenguins &amp; a Playful Era of Computing</h3>
+              <p>
+                Back in 1999, Robin Hogan created <strong>XPenguins</strong> for Linux desktops using Joel Fauche&rsquo;s
+                charming <strong>Pingus</strong> pixel art. Soon after, Michael Vines and Michael Adams brought that same
+                magic to Windows XP as the original <strong>WinPenguins</strong> (2000&ndash;2005).
+              </p>
+              <p>
+                Anyone who ran it remembers the tiny delight of seeing penguins parachute onto their browser titlebar,
+                climb up a Notepad window, and waddle across the taskbar. Personal computers felt warm, quirky, and
+                genuinely <em>yours</em> &mdash; not just flat glass and notification badges.
+              </p>
+            </div>
+          </article>
+
+          <article class="story-card" data-penguin-surface="true">
+            <div class="story-card__num">02</div>
+            <div class="story-card__body">
+              <h3>Why the Original Broke on Windows 10 &amp; 11</h3>
+              <p>
+                Two decades of Windows evolution weren&rsquo;t kind to 2000-era desktop hacks. The legacy C++/MFC
+                implementation painted directly onto the desktop&rsquo;s <code>SysListView32</code> via <code>GetDC</code>
+                and <code>BitBlt</code>, assumed a fixed <code>1&times;</code> monitor, and relied on a global
+                <code>Winmon.dll</code> <code>SetWindowsHookEx</code> hook to intercept clicks.
+              </p>
+              <p>
+                Under modern Desktop Window Manager (DWM) composition, Windows 11 24H2 shell changes, mixed-DPI
+                multi-monitor desks, and 240&nbsp;Hz displays, that approach left penguins clipped, invisible, flickering,
+                or constantly fighting other windows for focus. Patching the old engine couldn&rsquo;t fix the foundation.
+              </p>
+            </div>
+          </article>
+
+          <article class="story-card" data-penguin-surface="true">
+            <div class="story-card__num">03</div>
+            <div class="story-card__body">
+              <h3>The Reason We Built It This Way</h3>
+              <p>
+                When we rewrote WinPenguins in <strong>.NET 10</strong>, we made four deliberate choices so it could live on
+                a modern PC all day without ever becoming annoying:
+              </p>
+              <ul class="story-pillars">
+                <li>
+                  <strong>Direct2D + DirectComposition GPU overlays:</strong> Each monitor gets a transparent,
+                  hardware-composited surface paced by a high-resolution waitable timer (60 / 120 / 240&nbsp;FPS) with
+                  automatic GPU device-lost recovery across sleep, wake, and monitor changes.
+                </li>
+                <li>
+                  <strong>Click-through without global DLL hooks:</strong> Instead of injecting hooks into every app you run,
+                  WinPenguins toggles <code>WS_EX_TRANSPARENT</code> dynamically only when your cursor rests directly on an
+                  interactive penguin or toy &mdash; keeping clicks, typing, and drag-and-drop untouched everywhere else.
+                </li>
+                <li>
+                  <strong>100 unique personalities instead of identical clones:</strong> A desktop companion stops feeling
+                  like wallpaper the moment <em>Mochi</em> leans into cursor pets while <em>Kipper</em> squirms furiously,
+                  kicks free from your grip, and only forgives you if you drop a fish snack.
+                </li>
+                <li>
+                  <strong>Polite, offline &amp; transparent by default:</strong> Zero telemetry, zero accounts, zero background
+                  network chatter (only an optional button in About to check GitHub Releases), automatic zero-GPU pause for
+                  fullscreen games and OBS, and 100% open GPL v2 source code.
+                </li>
+              </ul>
+            </div>
+          </article>
+
+          <article class="story-card" data-penguin-surface="true">
+            <div class="story-card__num">04</div>
+            <div class="story-card__body">
+              <h3>Legacy 2000&ndash;2013 vs. Modern Windows 11 Edition</h3>
+              <p>
+                Here is how every core subsystem changed under the hood to make classic desktop penguins feel native on
+                today&rsquo;s hardware:
+              </p>
+              <div class="compare-wrap">
+                <table class="compare-table">
+                  <thead>
+                    <tr>
+                      <th>Subsystem</th>
+                      <th>Legacy C++/MFC (2000&ndash;2013)</th>
+                      <th>WinPenguins Modern (.NET 10)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><strong>Drawing</strong></td>
+                      <td><code>GetDC</code> + <code>BitBlt</code> on <code>SysListView32</code></td>
+                      <td>Per-monitor Direct2D + DirectComposition GPU layers</td>
+                    </tr>
+                    <tr>
+                      <td><strong>Input</strong></td>
+                      <td>Global <code>Winmon.dll</code> <code>SetWindowsHookEx</code></td>
+                      <td>Zero-hook dynamic <code>WS_EX_TRANSPARENT</code> hit-testing</td>
+                    </tr>
+                    <tr>
+                      <td><strong>Windows</strong></td>
+                      <td>Raw <code>GetWindowRect</code> (included invisible shadows)</td>
+                      <td><code>DWMWA_CLOAKED</code> + <code>DWMWA_EXTENDED_FRAME_BOUNDS</code></td>
+                    </tr>
+                    <tr>
+                      <td><strong>Displays</strong></td>
+                      <td>Fixed 1&times; scale &amp; low-res Win32 timers</td>
+                      <td><code>PerMonitorV2</code> mixed-DPI &amp; 60/120/240&nbsp;Hz pacer</td>
+                    </tr>
+                    <tr>
+                      <td><strong>Colony</strong></td>
+                      <td>Identical looping walkers</td>
+                      <td>100 unique characters, moods, toys, Crew roles &amp; <code>colony.json</code></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Download & Trust Band -->
+    <section id="download" class="section section--download">
+      <div class="container">
+        <div class="download-banner" data-penguin-surface="true">
+          <div class="download-banner__copy">
+            <span class="section-kicker">Ready in Ten Seconds</span>
+            <h2>Adopt your desktop colony today.</h2>
+            <p>
+              Ships as a single self-contained <code>WinPenguins.exe</code> compiled directly from source in GitHub Actions
+              with published SHA-256 checksums and WinGet manifests.
+            </p>
+          </div>
+          <div class="download-banner__actions">
+            <a
+              href="https://github.com/FIMARx/winpenguins/releases/latest/download/WinPenguins.exe"
+              class="btn btn--primary"
+              data-download-link
+            >
+              <svg class="btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v12"></path>
+                <path d="m7 10 5 5 5-5"></path>
+                <path d="M5 21h14"></path>
+              </svg>
+              <span class="btn__text">
+                <span>Download WinPenguins.exe</span>
+                <small id="footer-download-meta">v2.3.0 · Windows 10 &amp; 11 (x64)</small>
+              </span>
+            </a>
+            <a
+              href="https://github.com/FIMARx/winpenguins"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn btn--secondary"
+            >
+              View Source on GitHub
+            </a>
+          </div>
+          <details class="verify-details" id="smartscreen-details">
+            <summary>Windows SmartScreen &amp; SHA-256 verification</summary>
+            <div class="verify-details__body">
+              <p>
+                Because WinPenguins is free community software built in GitHub Actions without a paid Authenticode certificate
+                yet, Windows Defender SmartScreen may show <em>&ldquo;Windows protected your PC&rdquo;</em> on first launch.
+                Click <strong>More info &rarr; Run anyway</strong>, or verify your binary against
+                <a href="https://github.com/FIMARx/winpenguins/releases/latest" target="_blank" rel="noopener noreferrer"><code>SHA256SUMS.txt</code></a>
+                before running:
+              </p>
+              <pre><code>(Get-FileHash .\WinPenguins.exe -Algorithm SHA256).Hash</code></pre>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="site-footer">
+    <div class="container site-footer__inner">
+      <div class="site-footer__brand">
+        <img src="./assets/sprites/icon.png" alt="" width="20" height="20">
+        <span><strong>WinPenguins</strong> &mdash; Released under GNU GPL v2</span>
+      </div>
+      <p class="site-footer__credits">
+        Built upon the lineage of <strong>Michael Vines</strong> &amp; <strong>Michael Adams</strong> (WinPenguins),
+        <strong>Robin Hogan</strong> (XPenguins), and <strong>Joel Fauche</strong> (Pingus artwork).
+      </p>
+      <div class="site-footer__links">
+        <a href="https://github.com/FIMARx/winpenguins" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/FIMARx/winpenguins/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://github.com/FIMARx/winpenguins/blob/master/CHANGES.txt" target="_blank" rel="noopener noreferrer">Changelog</a>
+        <a href="https://github.com/FIMARx/winpenguins/blob/master/COPYING.txt" target="_blank" rel="noopener noreferrer">GPL v2 License</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Interactive Playground Dock (floating cleanly above the snowy walking shelf) -->
+  <aside class="playground-dock" aria-label="Interactive penguin playground controls">
+    <button type="button" class="dock-btn" id="btn-drop-fish" title="Drop a Fish Snack for nearby penguins">
+      <span class="dock-emoji" aria-hidden="true">🐟</span>
+      <span>Drop Fish</span>
+    </button>
+    <button type="button" class="dock-btn" id="btn-add-penguin" title="Parachute another penguin onto the page">
+      <span class="dock-emoji" aria-hidden="true">🐧</span>
+      <span>+Penguin</span>
+    </button>
+    <button type="button" class="dock-btn is-active" id="btn-toggle-snow" aria-pressed="true" title="Toggle falling snow">
+      <span class="dock-emoji" aria-hidden="true">❄️</span>
+      <span id="snow-btn-label">Snow</span>
+    </button>
+    <span class="dock-divider" aria-hidden="true"></span>
+    <span class="dock-counter" id="colony-counter">10 roaming</span>
+  </aside>
+
+  <script src="./penguins-engine.js"></script>
+</body>
+</html>
