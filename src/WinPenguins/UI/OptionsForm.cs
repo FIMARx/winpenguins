@@ -21,11 +21,26 @@ public enum PenguinQuickAction
     Scatter
 }
 
+public sealed class ColonyRosterHost(
+    Func<IReadOnlyList<Penguin>> getPenguins,
+    Action<Penguin, string?> renamePenguin,
+    Action<Penguin, PenguinSubType> changeRole,
+    Action<Penguin, PenguinTemperament> changeTemperament,
+    Action<Penguin> randomizePenguin)
+{
+    public IReadOnlyList<Penguin> GetPenguins() => getPenguins();
+    public void RenamePenguin(Penguin penguin, string? customName) => renamePenguin(penguin, customName);
+    public void ChangeRole(Penguin penguin, PenguinSubType role) => changeRole(penguin, role);
+    public void ChangeTemperament(Penguin penguin, PenguinTemperament temperament) => changeTemperament(penguin, temperament);
+    public void RandomizePenguin(Penguin penguin) => randomizePenguin(penguin);
+}
+
 public sealed class OptionsForm : Form
 {
     private readonly AppSettings _original;
     private readonly Action<AppSettings> _applyCallback;
     private readonly Action<PenguinQuickAction>? _quickActionCallback;
+    private readonly ColonyRosterHost? _colonyRoster;
     private readonly SoundPlayerService _soundPlayer;
     private readonly FluentPalette _palette;
     private readonly System.Windows.Forms.Timer _previewTimer;
@@ -47,13 +62,21 @@ public sealed class OptionsForm : Form
     private bool _suppressThemeEvents;
     private readonly List<Control> _layoutSuspendStack = [];
 
-    private readonly Font _baseFont = new("Segoe UI", 9.5f);
-    private readonly Font _titleFont = new("Segoe UI Semibold", 15f);
-    private readonly Font _sectionFont = new("Segoe UI Semibold", 9.75f);
-    private readonly Font _rowTitleFont = new("Segoe UI Semibold", 9.5f);
-    private readonly Font _rowDescFont = new("Segoe UI", 8.5f);
-    private readonly Font _brandTitleFont = new("Segoe UI Semibold", 11f);
-    private readonly Font _badgeFont = new("Segoe UI Semibold", 9.5f);
+    private static readonly Font s_baseFont = new("Segoe UI", 9.5f);
+    private static readonly Font s_titleFont = new("Segoe UI Semibold", 15f);
+    private static readonly Font s_sectionFont = new("Segoe UI Semibold", 9.75f);
+    private static readonly Font s_rowTitleFont = new("Segoe UI Semibold", 9.5f);
+    private static readonly Font s_rowDescFont = new("Segoe UI", 8.5f);
+    private static readonly Font s_brandTitleFont = new("Segoe UI Semibold", 11f);
+    private static readonly Font s_badgeFont = new("Segoe UI Semibold", 9.5f);
+
+    private readonly Font _baseFont = s_baseFont;
+    private readonly Font _titleFont = s_titleFont;
+    private readonly Font _sectionFont = s_sectionFont;
+    private readonly Font _rowTitleFont = s_rowTitleFont;
+    private readonly Font _rowDescFont = s_rowDescFont;
+    private readonly Font _brandTitleFont = s_brandTitleFont;
+    private readonly Font _badgeFont = s_badgeFont;
     private readonly Bitmap _brandBitmap;
 
     private readonly List<(FluentNavButton Button, Panel Page)> _pages = [];
@@ -83,7 +106,21 @@ public sealed class OptionsForm : Form
     private readonly FluentSlider _splatSlider;
     private readonly Label _splatValueLabel;
 
-    // Page 2: Mouse, Toys & Snow
+    // Page 2: Colony Roster
+    private const int RosterPageIndex = 1;
+    private const int ThemesPageIndex = 5;
+    private readonly Label _rosterSummaryLabel;
+    private readonly ListBox _rosterList;
+    private readonly TextBox _rosterNameBox;
+    private readonly FluentButton _rosterSaveNameBtn;
+    private readonly FluentButton _rosterResetNameBtn;
+    private readonly ComboBox _rosterRoleCombo;
+    private readonly ComboBox _rosterPersonalityCombo;
+    private readonly FluentButton _rosterRandomizeBtn;
+    private readonly FluentButton _rosterRefreshBtn;
+    private bool _loadingRoster;
+
+    // Page 3: Mouse, Toys & Snow
     private readonly FluentToggleSwitch _interactiveMouseToggle;
     private readonly FluentToggleSwitch _cursorPerchToggle;
     private readonly FluentToggleSwitch _cursorAvoidToggle;
@@ -129,8 +166,10 @@ public sealed class OptionsForm : Form
         AppSettings currentSettings,
         SoundPlayerService soundPlayer,
         Action<AppSettings> applyCallback,
-        Action<PenguinQuickAction>? quickActionCallback = null)
-        : this(appIcon, currentSettings, soundPlayer, applyCallback, quickActionCallback, FluentPalette.DetectCurrent())
+        Action<PenguinQuickAction>? quickActionCallback = null,
+        ColonyRosterHost? colonyRoster = null,
+        int initialPageIndex = 0)
+        : this(appIcon, currentSettings, soundPlayer, applyCallback, quickActionCallback, colonyRoster, initialPageIndex, FluentPalette.DetectCurrent())
     {
     }
 
@@ -140,8 +179,10 @@ public sealed class OptionsForm : Form
         AppSettings currentSettings,
         SoundPlayerService soundPlayer,
         Action<AppSettings> applyCallback,
-        Action<PenguinQuickAction>? quickActionCallback = null) =>
-        new(appIcon, currentSettings, soundPlayer, applyCallback, quickActionCallback, FluentPalette.CreateForTheme(isDark));
+        Action<PenguinQuickAction>? quickActionCallback = null,
+        ColonyRosterHost? colonyRoster = null,
+        int initialPageIndex = 0) =>
+        new(appIcon, currentSettings, soundPlayer, applyCallback, quickActionCallback, colonyRoster, initialPageIndex, FluentPalette.CreateForTheme(isDark));
 
     private OptionsForm(
         Icon appIcon,
@@ -149,6 +190,8 @@ public sealed class OptionsForm : Form
         SoundPlayerService soundPlayer,
         Action<AppSettings> applyCallback,
         Action<PenguinQuickAction>? quickActionCallback,
+        ColonyRosterHost? colonyRoster,
+        int initialPageIndex,
         FluentPalette palette)
     {
         ArgumentNullException.ThrowIfNull(appIcon);
@@ -161,6 +204,7 @@ public sealed class OptionsForm : Form
         _soundPlayer = soundPlayer;
         _applyCallback = applyCallback;
         _quickActionCallback = quickActionCallback;
+        _colonyRoster = colonyRoster;
         _palette = palette;
         _brandBitmap = appIcon.ToBitmap();
 
@@ -268,7 +312,7 @@ public sealed class OptionsForm : Form
         brandTextPanel.Controls.Add(brandTitleLbl, 0, 0);
         var brandSubLbl = new Label
         {
-            Text = "v2.2.1 · Windows 11",
+            Text = $"v{UpdateChecker.GetCurrentVersionText()} · Windows 11",
             Font = _rowDescFont,
             ForeColor = _palette.TextSecondary,
             AutoSize = true,
@@ -388,7 +432,117 @@ public sealed class OptionsForm : Form
         _neverSplatToggle.CheckedChanged += (_, _) => _splatSlider.Enabled = !_neverSplatToggle.Checked;
 
         // ===========================
-        // Page 2: Mouse, Toys & Snow
+        // Page 2: Colony Roster
+        // ===========================
+        FluentVerticalStack pageRoster = CreatePage(_contentHost, "Colony Roster", "Inspect every penguin in your active colony, check live moods, rename favorites, and customize roles or personalities.");
+
+        AddSectionHeader(pageRoster, "Active Penguins");
+        FluentVerticalStack rosterListCard = AddCard(pageRoster);
+
+        _rosterSummaryLabel = new Label
+        {
+            Text = "Open Options while WinPenguins is running to inspect your active colony.",
+            Font = _rowDescFont,
+            ForeColor = _palette.TextSecondary,
+            UseMnemonic = false,
+            AutoSize = true,
+            Margin = new Padding(0, 0, 0, 8)
+        };
+        _secondaryLabels.Add(_rosterSummaryLabel);
+        rosterListCard.Controls.Add(_rosterSummaryLabel);
+
+        _rosterList = new ListBox
+        {
+            DrawMode = DrawMode.OwnerDrawFixed,
+            ItemHeight = 32,
+            Height = 192,
+            IntegralHeight = false,
+            BorderStyle = BorderStyle.None,
+            BackColor = _palette.CardBg,
+            ForeColor = _palette.TextPrimary,
+            Font = _baseFont,
+            AccessibleName = "Active Colony Roster",
+            Margin = new Padding(0)
+        };
+        _cardBgControls.Add(_rosterList);
+        _rosterList.DrawItem += OnRosterDrawItem;
+        _rosterList.SelectedIndexChanged += (_, _) => LoadSelectedRosterPenguin();
+        rosterListCard.Controls.Add(_rosterList);
+
+        AddSectionHeader(pageRoster, "Selected Penguin");
+        FluentVerticalStack rosterEditCard = AddCard(pageRoster);
+
+        _rosterNameBox = new TextBox
+        {
+            Font = Font,
+            MaxLength = PenguinPersonality.MaxCustomNameLength,
+            AccessibleName = "Selected Penguin Name"
+        };
+        _rosterSaveNameBtn = CreateSecondaryButton("Save Name", 94);
+        _rosterSaveNameBtn.Margin = new Padding(0, 0, 6, 0);
+        _rosterSaveNameBtn.Click += (_, _) => ApplySelectedRosterName(_rosterNameBox.Text);
+
+        _rosterResetNameBtn = CreateSecondaryButton("Reset Name", 102);
+        _rosterResetNameBtn.Click += (_, _) => ApplySelectedRosterName(null);
+
+        var rosterNameRow = new TableLayoutPanel
+        {
+            AutoSize = true,
+            ColumnCount = 3,
+            Margin = new Padding(0, 4, 0, 2)
+        };
+        rosterNameRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        rosterNameRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        rosterNameRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        rosterNameRow.Controls.Add(FluentUi.WrapTextBox(_rosterNameBox, _palette, new Padding(0, 1, 8, 0)), 0, 0);
+        rosterNameRow.Controls.Add(_rosterSaveNameBtn, 1, 0);
+        rosterNameRow.Controls.Add(_rosterResetNameBtn, 2, 0);
+        AddStackedControlRow(rosterEditCard, "Custom name", "Saved across restarts and shown on hover name tags (max 28 characters)", rosterNameRow);
+        AddDivider(rosterEditCard);
+
+        _rosterRoleCombo = CreateStyledComboBox(ComboBoxStyle.DropDownList, 215);
+        _rosterRoleCombo.Items.AddRange(new object[]
+        {
+            new ComboItem<PenguinSubType>(PenguinSubType.Normal, "Normal (Classic)"),
+            new ComboItem<PenguinSubType>(PenguinSubType.Baby, "Baby Pingu"),
+            new ComboItem<PenguinSubType>(PenguinSubType.King, "King Penguin"),
+            new ComboItem<PenguinSubType>(PenguinSubType.Chef, "Chef Penguin"),
+            new ComboItem<PenguinSubType>(PenguinSubType.DJ, "Party DJ"),
+            new ComboItem<PenguinSubType>(PenguinSubType.Jetpack, "Jetpack Acrobat"),
+            new ComboItem<PenguinSubType>(PenguinSubType.Sleepy, "Sleepyhead"),
+            new ComboItem<PenguinSubType>(PenguinSubType.Santa, "Santa Penguin")
+        });
+        _rosterRoleCombo.SelectedIndexChanged += OnRosterRoleChanged;
+        AddControlRow(rosterEditCard, "Crew role", "Visual accessory and special role behavior", _rosterRoleCombo);
+        AddDivider(rosterEditCard);
+
+        _rosterPersonalityCombo = CreateStyledComboBox(ComboBoxStyle.DropDownList, 215);
+        foreach (PenguinTemperament temp in Enum.GetValues<PenguinTemperament>())
+        {
+            _rosterPersonalityCombo.Items.Add(new ComboItem<PenguinTemperament>(temp, PenguinPersonality.GetTemperamentLabel(temp)));
+        }
+        _rosterPersonalityCombo.SelectedIndexChanged += OnRosterPersonalityChanged;
+        AddControlRow(rosterEditCard, "Personality temperament", "Controls reactions to petting, grabs, throws, and cursor proximity", _rosterPersonalityCombo);
+        AddDivider(rosterEditCard);
+
+        var rosterActionStrip = new WrappingFlowPanel
+        {
+            BackColor = _palette.CardBg,
+            Margin = new Padding(0, 4, 0, 2)
+        };
+        _cardBgControls.Add(rosterActionStrip);
+        _rosterRandomizeBtn = CreateSecondaryButton("Randomize Character", 162);
+        _rosterRandomizeBtn.Margin = new Padding(0, 0, 8, 2);
+        _rosterRandomizeBtn.Click += (_, _) => RandomizeSelectedRosterPenguin();
+        _rosterRefreshBtn = CreateSecondaryButton("Refresh Roster", 128);
+        _rosterRefreshBtn.Margin = new Padding(0, 0, 0, 2);
+        _rosterRefreshBtn.Click += (_, _) => RefreshRosterList();
+        rosterActionStrip.Controls.Add(_rosterRandomizeBtn);
+        rosterActionStrip.Controls.Add(_rosterRefreshBtn);
+        AddStackedControlRow(rosterEditCard, "Character actions", "Reroll this penguin's character or refresh live moods", rosterActionStrip);
+
+        // ===========================
+        // Page 3: Mouse, Toys & Snow
         // ===========================
         FluentVerticalStack page2 = CreatePage(_contentHost, "Mouse, Toys & Snow", "Direct pointer interactions, interactive desktop toys, and ambient weather.");
 
@@ -689,11 +843,13 @@ public sealed class OptionsForm : Form
 
         // Populate sidebar navigation items
         AddNavItem(navList, 0, FluentNavIcon.Penguins, "Penguins & Motion", (Panel)page1.Parent!);
-        AddNavItem(navList, 1, FluentNavIcon.Toys, "Mouse, Toys & Snow", (Panel)page2.Parent!);
-        AddNavItem(navList, 2, FluentNavIcon.Audio, "Audio & Ambient", (Panel)page3.Parent!);
-        AddNavItem(navList, 3, FluentNavIcon.Display, "Display & Monitors", (Panel)page4.Parent!);
-        AddNavItem(navList, 4, FluentNavIcon.Themes, "Themes & Hotkeys", (Panel)page5.Parent!);
-        SelectPage(0);
+        AddNavItem(navList, RosterPageIndex, FluentNavIcon.Roster, "Colony Roster", (Panel)pageRoster.Parent!);
+        AddNavItem(navList, 2, FluentNavIcon.Toys, "Mouse, Toys & Snow", (Panel)page2.Parent!);
+        AddNavItem(navList, 3, FluentNavIcon.Audio, "Audio & Ambient", (Panel)page3.Parent!);
+        AddNavItem(navList, 4, FluentNavIcon.Display, "Display & Monitors", (Panel)page4.Parent!);
+        AddNavItem(navList, ThemesPageIndex, FluentNavIcon.Themes, "Themes & Hotkeys", (Panel)page5.Parent!);
+        RefreshRosterList();
+        SelectPage(Math.Clamp(initialPageIndex, 0, _pages.Count - 1));
 
         // Bottom footer action bar
         var footerPanel = new FluentBufferedPanel
@@ -825,13 +981,6 @@ public sealed class OptionsForm : Form
             _liveApplyTimer.Dispose();
             ClearPreviewFrames();
             _brandBitmap.Dispose();
-            _baseFont.Dispose();
-            _titleFont.Dispose();
-            _sectionFont.Dispose();
-            _rowTitleFont.Dispose();
-            _rowDescFont.Dispose();
-            _brandTitleFont.Dispose();
-            _badgeFont.Dispose();
         }
     }
 
@@ -1183,6 +1332,8 @@ public sealed class OptionsForm : Form
         for (int i = 0; i < _secondaryLabels.Count; i++) _secondaryLabels[i].ForeColor = _palette.TextSecondary;
         for (int i = 0; i < _accentLabels.Count; i++) _accentLabels[i].ForeColor = _palette.Accent;
         for (int i = 0; i < _styledCombos.Count; i++) _styledCombos[i].SyncColors();
+        _rosterList.ForeColor = _palette.TextPrimary;
+        _rosterList.Invalidate();
         UpdateHotkeyStatusLabel();
         Invalidate(true);
     }
@@ -1300,7 +1451,7 @@ public sealed class OptionsForm : Form
             if (_previewFrames.Count > 0)
             {
                 _previewPictureBox.Image = _previewFrames[0];
-                if (_previewFrames.Count > 1 && _activePageIndex == 4)
+                if (_previewFrames.Count > 1 && _activePageIndex == ThemesPageIndex)
                 {
                     _previewTimer.Start();
                 }
@@ -1430,7 +1581,7 @@ public sealed class OptionsForm : Form
 
         if (_previewTimer is not null)
         {
-            if (activeIndex == 4 && _previewFrames.Count > 1)
+            if (activeIndex == ThemesPageIndex && _previewFrames.Count > 1)
             {
                 _previewTimer.Start();
             }
@@ -1439,6 +1590,241 @@ public sealed class OptionsForm : Form
                 _previewTimer.Stop();
             }
         }
+
+        if (activeIndex == RosterPageIndex)
+        {
+            RefreshRosterList();
+        }
+    }
+
+    internal void RefreshRosterList()
+    {
+        if (_rosterList is null)
+        {
+            return;
+        }
+
+        _loadingRoster = true;
+        try
+        {
+            Penguin? previouslySelected = _rosterList.SelectedItem as Penguin;
+            _rosterList.BeginUpdate();
+            try
+            {
+                _rosterList.Items.Clear();
+                if (_colonyRoster is null)
+                {
+                    _rosterSummaryLabel.Text = "Launch WinPenguins overlay to browse and rename live penguins.";
+                    SetRosterEditorEnabled(false);
+                    return;
+                }
+
+                IReadOnlyList<Penguin> penguins = _colonyRoster.GetPenguins();
+                int activeCount = 0;
+                for (int i = 0; i < penguins.Count; i++)
+                {
+                    Penguin p = penguins[i];
+                    if (p.Active && !p.IsTerminalAnimation)
+                    {
+                        _rosterList.Items.Add(p);
+                        activeCount++;
+                    }
+                }
+
+                _rosterSummaryLabel.Text = activeCount == 0
+                    ? "No active penguins in your colony right now."
+                    : $"{activeCount} active penguin{(activeCount == 1 ? string.Empty : "s")} — click any penguin below to rename or customize.";
+
+                if (activeCount > 0)
+                {
+                    int idx = previouslySelected is not null ? _rosterList.Items.IndexOf(previouslySelected) : -1;
+                    _rosterList.SelectedIndex = idx >= 0 ? idx : 0;
+                }
+            }
+            finally
+            {
+                _rosterList.EndUpdate();
+            }
+        }
+        finally
+        {
+            _loadingRoster = false;
+        }
+
+        LoadSelectedRosterPenguin();
+    }
+
+    private void LoadSelectedRosterPenguin()
+    {
+        if (_loadingRoster)
+        {
+            return;
+        }
+
+        _loadingRoster = true;
+        try
+        {
+            if (_colonyRoster is null || _rosterList.SelectedItem is not Penguin selected)
+            {
+                _rosterNameBox.Text = string.Empty;
+                SetRosterEditorEnabled(false);
+                return;
+            }
+
+            SetRosterEditorEnabled(true);
+            _rosterNameBox.Text = selected.Personality.Name;
+            PenguinSubType effectiveRole = selected.SubType == PenguinSubType.Unspecified ? PenguinSubType.Normal : selected.SubType;
+            SelectComboValue(_rosterRoleCombo, effectiveRole);
+            SelectComboValue(_rosterPersonalityCombo, selected.Personality.Temperament);
+        }
+        finally
+        {
+            _loadingRoster = false;
+        }
+    }
+
+    private void SetRosterEditorEnabled(bool enabled)
+    {
+        _rosterNameBox.Enabled = enabled;
+        _rosterSaveNameBtn.Enabled = enabled;
+        _rosterResetNameBtn.Enabled = enabled;
+        _rosterRoleCombo.Enabled = enabled;
+        _rosterPersonalityCombo.Enabled = enabled;
+        _rosterRandomizeBtn.Enabled = enabled;
+        _rosterRefreshBtn.Enabled = _colonyRoster is not null;
+    }
+
+    private void ApplySelectedRosterName(string? customName)
+    {
+        if (_colonyRoster is null || _rosterList.SelectedItem is not Penguin selected)
+        {
+            return;
+        }
+
+        _colonyRoster.RenamePenguin(selected, customName);
+        LoadSelectedRosterPenguin();
+        _rosterList.Invalidate();
+    }
+
+    private void OnRosterRoleChanged(object? sender, EventArgs e)
+    {
+        if (_loadingRoster || _colonyRoster is null || _rosterList.SelectedItem is not Penguin selected)
+        {
+            return;
+        }
+
+        if (_rosterRoleCombo.SelectedItem is ComboItem<PenguinSubType> item)
+        {
+            _colonyRoster.ChangeRole(selected, item.Value);
+            _rosterList.Invalidate();
+        }
+    }
+
+    private void OnRosterPersonalityChanged(object? sender, EventArgs e)
+    {
+        if (_loadingRoster || _colonyRoster is null || _rosterList.SelectedItem is not Penguin selected)
+        {
+            return;
+        }
+
+        if (_rosterPersonalityCombo.SelectedItem is ComboItem<PenguinTemperament> item)
+        {
+            _colonyRoster.ChangeTemperament(selected, item.Value);
+            _rosterList.Invalidate();
+        }
+    }
+
+    private void RandomizeSelectedRosterPenguin()
+    {
+        if (_colonyRoster is null || _rosterList.SelectedItem is not Penguin selected)
+        {
+            return;
+        }
+
+        _colonyRoster.RandomizePenguin(selected);
+        LoadSelectedRosterPenguin();
+        _rosterList.Invalidate();
+    }
+
+    private void OnRosterDrawItem(object? sender, DrawItemEventArgs e)
+    {
+        if (e.Index < 0 || e.Index >= _rosterList.Items.Count)
+        {
+            return;
+        }
+
+        if (_rosterList.Items[e.Index] is not Penguin p)
+        {
+            return;
+        }
+
+        Graphics g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        bool selected = (e.State & DrawItemState.Selected) != DrawItemState.None;
+
+        using (var clearBrush = new SolidBrush(_palette.CardBg))
+        {
+            g.FillRectangle(clearBrush, e.Bounds);
+        }
+
+        if (selected)
+        {
+            var pill = new RectangleF(e.Bounds.X + 2f, e.Bounds.Y + 2f, Math.Max(4f, e.Bounds.Width - 4f), Math.Max(4f, e.Bounds.Height - 4f));
+            using GraphicsPath path = FluentUi.CreateRoundRect(pill, 6f);
+            using var selBrush = new SolidBrush(_palette.NavSelected);
+            g.FillPath(selBrush, path);
+        }
+
+        Color moodColor = p.Mood switch
+        {
+            >= 35f => Color.FromArgb(245, 86, 134),
+            >= 10f => Color.FromArgb(56, 204, 128),
+            > -20f => Color.FromArgb(78, 188, 245),
+            _ => Color.FromArgb(240, 82, 74)
+        };
+        using (var dotBrush = new SolidBrush(moodColor))
+        {
+            g.FillEllipse(dotBrush, e.Bounds.X + 12f, e.Bounds.Y + ((e.Bounds.Height - 8f) / 2f), 8f, 8f);
+        }
+
+        string moodText = PenguinPersonality.DescribeMood(p.Mood);
+        const int moodWidth = 76;
+        var moodRect = new Rectangle(e.Bounds.Right - moodWidth - 10, e.Bounds.Y, moodWidth, e.Bounds.Height);
+        TextRenderer.DrawText(
+            g,
+            moodText,
+            _rowDescFont,
+            moodRect,
+            _palette.TextSecondary,
+            TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+
+        int nameLeft = e.Bounds.X + 28;
+        int availWidth = Math.Max(60, moodRect.Left - nameLeft - 8);
+        string nameText = p.Personality.Name;
+        Size nameSize = TextRenderer.MeasureText(nameText, _rowTitleFont);
+        int nameColW = Math.Min(nameSize.Width + 4, Math.Max(80, availWidth / 2));
+
+        var nameRect = new Rectangle(nameLeft, e.Bounds.Y, nameColW, e.Bounds.Height);
+        TextRenderer.DrawText(
+            g,
+            nameText,
+            _rowTitleFont,
+            nameRect,
+            _palette.TextPrimary,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+
+        string roleLabel = p.SubType is PenguinSubType.Unspecified or PenguinSubType.Normal
+            ? "Classic"
+            : p.SubType.ToString();
+        string detailText = $"{roleLabel} · {PenguinPersonality.GetTemperamentLabel(p.Personality.Temperament)} & {PenguinPersonality.GetQuirkLabel(p.Personality.Quirk)}";
+        var detailRect = new Rectangle(nameRect.Right + 6, e.Bounds.Y, Math.Max(20, moodRect.Left - nameRect.Right - 10), e.Bounds.Height);
+        TextRenderer.DrawText(
+            g,
+            detailText,
+            _rowDescFont,
+            detailRect,
+            _palette.TextSecondary,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
     }
 
     private FluentVerticalStack CreatePage(Panel host, string title, string subtitle)

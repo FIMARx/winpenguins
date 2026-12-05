@@ -10,7 +10,8 @@ public sealed record SavedPenguinProfile(
     [property: JsonConverter(typeof(JsonStringEnumConverter))] PenguinTemperament Temperament,
     [property: JsonConverter(typeof(JsonStringEnumConverter))] PenguinQuirk Quirk,
     [property: JsonConverter(typeof(JsonStringEnumConverter))] PenguinSubType SubType,
-    float Mood);
+    float Mood,
+    string? CustomName = null);
 
 public static class SettingsStore
 {

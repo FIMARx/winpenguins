@@ -2490,4 +2490,88 @@ public sealed class NextLevelFeatureTests
             }
         }
     }
+
+    [Fact]
+    public void PenguinPersonalities_CustomNamesSanitizePersistAndResetCleanly()
+    {
+        Assert.Equal("Sir Waddles", PenguinPersonality.SanitizeCustomName("  Sir\t\nWaddles  "));
+        Assert.Null(PenguinPersonality.SanitizeCustomName("   \r\n\t "));
+        string longName = new('A', 40);
+        Assert.Equal(PenguinPersonality.MaxCustomNameLength, PenguinPersonality.SanitizeCustomName(longName)!.Length);
+
+        var world = new CollisionWorld([new Rectangle(0, 0, 1920, 1080)]);
+        var sim = new PenguinSimulation(world, scale: 1.0, rng: new Random(111));
+        sim.EnsureCount(2);
+
+        Penguin fav = sim.Penguins[0];
+        string defaultName = fav.Personality.DefaultName;
+        fav.SetPersonality(fav.Personality.WithCustomName("  Captain\nFluffy  "), resetMood: false);
+        Assert.Equal("Captain Fluffy", fav.Personality.Name);
+        Assert.True(fav.Personality.HasCustomName);
+        Assert.Contains("Captain Fluffy", fav.Personality.FormatHoverLabel(), StringComparison.Ordinal);
+
+        string tempFile = Path.Combine(Path.GetTempPath(), $"winpenguins-rename-{Guid.NewGuid():N}.json");
+        try
+        {
+            SettingsStore.SaveColony(sim.CaptureColonySnapshot(), tempFile);
+            IReadOnlyList<SavedPenguinProfile> loaded = SettingsStore.LoadColony(tempFile);
+            Assert.Equal("Captain Fluffy", loaded[0].CustomName);
+            Assert.Null(loaded[1].CustomName);
+
+            var restored = new PenguinSimulation(world, scale: 1.0, rng: new Random(112));
+            restored.RestoreColony(loaded, targetCount: 2);
+            Assert.Equal("Captain Fluffy", restored.Penguins[0].Personality.Name);
+            Assert.True(restored.Penguins[0].Personality.HasCustomName);
+
+            // Resetting custom name restores default roster name.
+            restored.Penguins[0].SetPersonality(restored.Penguins[0].Personality.WithCustomName(null), resetMood: false);
+            Assert.Equal(defaultName, restored.Penguins[0].Personality.Name);
+            Assert.False(restored.Penguins[0].Personality.HasCustomName);
+        }
+        finally
+        {
+            if (File.Exists(tempFile))
+            {
+                File.Delete(tempFile);
+            }
+        }
+    }
+
+    [Fact]
+    public void UpdateChecker_ParsesVersionsAndDetectsNewerOrCurrentReleases()
+    {
+        Assert.True(UpdateChecker.TryParseReleaseVersion("v2.3.0", out Version v230));
+        Assert.Equal(new Version(2, 3, 0), v230);
+        Assert.True(UpdateChecker.TryParseReleaseVersion("2.4-beta1", out Version v240));
+        Assert.Equal(new Version(2, 4, 0), v240);
+        Assert.False(UpdateChecker.TryParseReleaseVersion("not-a-version", out _));
+        Assert.False(UpdateChecker.TryParseReleaseVersion(string.Empty, out _));
+
+        string newerJson = """
+            {
+              "tag_name": "v2.4.0",
+              "html_url": "https://github.com/FIMARx/winpenguins/releases/tag/v2.4.0"
+            }
+            """;
+        UpdateCheckResult newer = UpdateChecker.ParseGitHubReleaseJson(newerJson, new Version(2, 3, 0));
+        Assert.Equal(UpdateCheckState.UpdateAvailable, newer.State);
+        Assert.Equal("v2.4.0", newer.ReleaseTag);
+        Assert.Equal("https://github.com/FIMARx/winpenguins/releases/tag/v2.4.0", newer.ReleaseUrl);
+
+        UpdateCheckResult same = UpdateChecker.ParseGitHubReleaseJson(newerJson, new Version(2, 4, 0));
+        Assert.Equal(UpdateCheckState.UpToDate, same.State);
+
+        string untrustedUrlJson = """
+            {
+              "tag_name": "v9.0.0",
+              "html_url": "https://evil.example.com/fake"
+            }
+            """;
+        UpdateCheckResult sanitized = UpdateChecker.ParseGitHubReleaseJson(untrustedUrlJson, new Version(2, 3, 0));
+        Assert.Equal(UpdateCheckState.UpdateAvailable, sanitized.State);
+        Assert.Equal(UpdateChecker.ReleasesPageUrl, sanitized.ReleaseUrl);
+
+        UpdateCheckResult bad = UpdateChecker.ParseGitHubReleaseJson("{broken json", new Version(2, 3, 0));
+        Assert.Equal(UpdateCheckState.Failed, bad.State);
+    }
 }

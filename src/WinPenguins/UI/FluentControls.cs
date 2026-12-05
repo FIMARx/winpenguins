@@ -9,6 +9,7 @@ namespace WinPenguins.UI;
 internal enum FluentNavIcon
 {
     Penguins,
+    Roster,
     Toys,
     Audio,
     Display,
@@ -492,11 +493,13 @@ internal sealed class FluentChipButton : Control
 
     public event EventHandler? CheckedChanged;
 
+    private static readonly Font s_chipFont = new("Segoe UI Semibold", 8.75f);
+
     public FluentChipButton(FluentPalette palette, string text)
     {
         _palette = palette;
         Text = text;
-        Font = new Font("Segoe UI Semibold", 8.75f);
+        Font = s_chipFont;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable, true);
         Size = new Size(78, 28);
         MinimumSize = new Size(68, 28);
@@ -1389,6 +1392,8 @@ internal sealed class FluentButton : Button
     private bool _hovered;
     private bool _pressed;
 
+    private static readonly Font s_buttonFont = new("Segoe UI Semibold", 9.25f);
+
     public FluentButton(FluentPalette palette, bool primary = false)
     {
         _palette = palette;
@@ -1396,7 +1401,7 @@ internal sealed class FluentButton : Button
         FlatStyle = FlatStyle.Flat;
         FlatAppearance.BorderSize = 0;
         Cursor = Cursors.Hand;
-        Font = new Font("Segoe UI Semibold", 9.25f);
+        Font = s_buttonFont;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
     }
 
@@ -1496,12 +1501,14 @@ internal sealed class FluentNavButton : Control
         }
     }
 
+    private static readonly Font s_navFont = new("Segoe UI Semibold", 9.5f);
+
     public FluentNavButton(FluentPalette palette, FluentNavIcon icon, string text)
     {
         _palette = palette;
         _icon = icon;
         Text = text;
-        Font = new Font("Segoe UI Semibold", 9.5f);
+        Font = s_navFont;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable, true);
         Height = 40;
         Cursor = Cursors.Hand;
@@ -1606,6 +1613,15 @@ internal sealed class FluentNavButton : Control
                 g.FillEllipse(fill, x + 9.5f, y + 4.5f, 2f, 2f);
                 g.FillEllipse(fill, x + 4.5f, y + 8.5f, 2f, 2f);
                 g.FillEllipse(fill, x + 8.5f, y + 9.5f, 3f, 2.5f);
+                break;
+
+            case FluentNavIcon.Roster:
+                g.FillEllipse(fill, x + 2f, y + 3f, 2.4f, 2.4f);
+                g.DrawLine(pen, x + 6.5f, y + 4.2f, x + 14f, y + 4.2f);
+                g.FillEllipse(fill, x + 2f, y + 7.2f, 2.4f, 2.4f);
+                g.DrawLine(pen, x + 6.5f, y + 8.4f, x + 14f, y + 8.4f);
+                g.FillEllipse(fill, x + 2f, y + 11.4f, 2.4f, 2.4f);
+                g.DrawLine(pen, x + 6.5f, y + 12.6f, x + 14f, y + 12.6f);
                 break;
         }
     }

@@ -146,6 +146,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         _trayMenu.Items.Add(new ToolStripMenuItem("Scatter Penguins", null, (_, _) => _simulation.ScatterAll()));
         _trayMenu.Items.Add(new ToolStripMenuItem("Explode All (Bombers)", null, (_, _) => _simulation.ExplodeAllToBombers()));
         _trayMenu.Items.Add(new ToolStripSeparator());
+        _trayMenu.Items.Add(new ToolStripMenuItem("Colony Roster...", null, (_, _) => ShowOptions(initialPage: 1)));
         _trayMenu.Items.Add(optionsItem);
         _trayMenu.Items.Add(new ToolStripMenuItem("Screenshot...", null, (_, _) => ScheduleScreenshot()));
         _trayMenu.Items.Add(new ToolStripMenuItem("About WinPenguins...", null, (_, _) => ShowAbout()));
@@ -500,7 +501,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         _ = SpawnSafeToy(_simulation, _world, kind, spawnX, spawnY, scale);
     }
 
-    private void ShowOptions()
+    private void ShowOptions(int initialPage = 0)
     {
         if (_activeDialog != null)
         {
@@ -508,7 +509,14 @@ public sealed class TrayApplicationContext : ApplicationContext
             return;
         }
 
-        using var dlg = new OptionsForm(_appIcon, _settings, _soundService, ApplySettings, ExecuteQuickAction);
+        using var dlg = new OptionsForm(
+            _appIcon,
+            _settings,
+            _soundService,
+            ApplySettings,
+            ExecuteQuickAction,
+            CreateColonyRosterHost(),
+            initialPage);
         FluentUi.KeepAboveOverlayWhileActive(dlg, () => _settings.LayerMode == OverlayLayerMode.AboveWindows);
         _activeDialog = dlg;
         UpdateFramePacerRate();
@@ -517,6 +525,75 @@ public sealed class TrayApplicationContext : ApplicationContext
             if (dlg.ShowDialog() == DialogResult.OK)
             {
                 SettingsStore.Save(_settings);
+            }
+        }
+        finally
+        {
+            _activeDialog = null;
+            UpdateFramePacerRate();
+        }
+    }
+
+    private ColonyRosterHost CreateColonyRosterHost() => new(
+        () => _simulation.Penguins,
+        ApplyPenguinRename,
+        ApplyPenguinRole,
+        ApplyPenguinTemperament,
+        ApplyPenguinRandomize);
+
+    private void ApplyPenguinRename(Penguin target, string? customName)
+    {
+        target.SetPersonality(target.Personality.WithCustomName(customName), resetMood: false);
+        target.TriggerSquash(0.86f, 1.20f);
+        target.TriggerEmote(PenguinEmote.Heart, 1.3);
+        SaveColonySnapshot();
+        StepAndRender(forceRedraw: true, deltaMs: 0);
+    }
+
+    private void ApplyPenguinRole(Penguin target, PenguinSubType role)
+    {
+        target.SetSubType(role, _world);
+        target.TriggerSquash(0.84f, 1.24f);
+        target.TriggerEmote(role == PenguinSubType.Sleepy ? PenguinEmote.Sleep : PenguinEmote.Heart, 1.4);
+        SaveColonySnapshot();
+        StepAndRender(forceRedraw: true, deltaMs: 0);
+    }
+
+    private void ApplyPenguinTemperament(Penguin target, PenguinTemperament temperament)
+    {
+        target.SetPersonality(target.Personality.WithTemperament(temperament), resetMood: true);
+        target.TriggerSquash(0.84f, 1.24f);
+        target.TriggerEmote(GetTemperamentPreviewEmote(temperament), 1.4);
+        SaveColonySnapshot();
+        StepAndRender(forceRedraw: true, deltaMs: 0);
+    }
+
+    private void ApplyPenguinRandomize(Penguin target)
+    {
+        _simulation.RerollPersonality(target);
+        target.TriggerSquash(0.84f, 1.24f);
+        target.TriggerEmote(PenguinEmote.Sparkle, 1.4);
+        SaveColonySnapshot();
+        StepAndRender(forceRedraw: true, deltaMs: 0);
+    }
+
+    private void ShowRenamePenguinDialog(Penguin target)
+    {
+        if (_activeDialog != null)
+        {
+            _activeDialog.Activate();
+            return;
+        }
+
+        using var dlg = new RenamePenguinDialog(_appIcon, target.Personality);
+        FluentUi.KeepAboveOverlayWhileActive(dlg, () => _settings.LayerMode == OverlayLayerMode.AboveWindows);
+        _activeDialog = dlg;
+        UpdateFramePacerRate();
+        try
+        {
+            if (dlg.ShowDialog() == DialogResult.OK)
+            {
+                ApplyPenguinRename(target, dlg.EnteredName);
             }
         }
         finally
@@ -915,8 +992,9 @@ public sealed class TrayApplicationContext : ApplicationContext
                 _simulation,
                 _world,
                 () => StepAndRender(forceRedraw: true, deltaMs: 0),
-                ShowOptions,
-                SaveColonySnapshot),
+                () => ShowOptions(),
+                SaveColonySnapshot,
+                ShowRenamePenguinDialog),
             screenX,
             screenY);
     }
@@ -976,7 +1054,8 @@ public sealed class TrayApplicationContext : ApplicationContext
         CollisionWorld world,
         Action redraw,
         Action openOptions,
-        Action? onColonyMutated = null)
+        Action? onColonyMutated = null,
+        Action<Penguin>? renamePenguin = null)
     {
         var menu = new ContextMenuStrip();
         menu.Items.Add(new ToolStripMenuItem(hit.Personality.FormatMenuHeader(hit.Mood))
@@ -1054,6 +1133,10 @@ public sealed class TrayApplicationContext : ApplicationContext
             redraw();
         }));
         menu.Items.Add(personalityMenu);
+        if (renamePenguin is not null)
+        {
+            menu.Items.Add(new ToolStripMenuItem("Rename Penguin...", null, (_, _) => renamePenguin(hit)));
+        }
 
         menu.Items.Add(new ToolStripMenuItem("Explode This Penguin", null, (_, _) => hit.TriggerBomber()));
         menu.Items.Add(new ToolStripSeparator());

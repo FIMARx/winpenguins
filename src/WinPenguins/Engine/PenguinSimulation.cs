@@ -127,7 +127,8 @@ public sealed class PenguinSimulation
                 p.Personality.Temperament,
                 p.Personality.Quirk,
                 p.SubType,
-                p.Mood));
+                p.Mood,
+                p.Personality.HasCustomName ? p.Personality.Name : null));
         }
 
         return result;
@@ -151,7 +152,7 @@ public sealed class PenguinSimulation
             }
 
             used[slot] = true;
-            PenguinPersonality personality = PenguinCharacterCatalog.CreateCustom(slot, profile.Temperament, profile.Quirk);
+            PenguinPersonality personality = PenguinCharacterCatalog.CreateCustom(slot, profile.Temperament, profile.Quirk, profile.CustomName);
             Penguin restored = SpawnPenguin(personality, profile.SubType, profile.Mood);
             _penguins.Add(restored);
         }

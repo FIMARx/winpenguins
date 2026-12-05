@@ -33,6 +33,19 @@ jobs:
       - name: Publish standalone WinPenguins.exe
         run: dotnet publish src/WinPenguins/WinPenguins.csproj -p:PublishProfile=SingleFile -o publish
 
+      - name: Sign WinPenguins.exe with SignPath.io (when enabled)
+        if: startsWith(github.ref, 'refs/tags/v') && vars.SIGNPATH_ENABLED == 'true'
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ secrets.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ secrets.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ secrets.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          input-artifact-path: publish/WinPenguins.exe
+          output-artifact-path: publish/WinPenguins.exe
+          wait-for-completion: true
+
       - name: Generate SHA-256 checksum
         id: hash
         shell: pwsh
@@ -40,6 +53,21 @@ jobs:
           $hash = (Get-FileHash publish/WinPenguins.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           [System.IO.File]::WriteAllText((Join-Path $PWD 'publish\SHA256SUMS.txt'), "$hash  WinPenguins.exe`n")
           Add-Content -Path $env:GITHUB_OUTPUT -Value "sha256=$hash"
+
+      - name: Generate WinGet manifests for version tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        id: winget
+        shell: pwsh
+        run: |
+          $ver = "${{ github.ref_name }}".TrimStart('v', 'V')
+          $manifestDir = Join-Path $PWD "publish\winget\$ver"
+          & powershell -NoProfile -ExecutionPolicy Bypass -File scripts/generate-winget-manifests.ps1 `
+            -Version $ver `
+            -Sha256 "${{ steps.hash.outputs.sha256 }}" `
+            -OutputDir $manifestDir
+          $zipPath = Join-Path $PWD "publish\winget-manifests-v$ver.zip"
+          Compress-Archive -Path (Join-Path $manifestDir '*') -DestinationPath $zipPath -Force
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "zip=$zipPath"
 
       - name: Upload executable artifact
         uses: actions/upload-artifact@v4
@@ -57,14 +85,16 @@ jobs:
           files: |
             publish/WinPenguins.exe
             publish/SHA256SUMS.txt
+            publish/winget-manifests-*.zip
           generate_release_notes: true
           body: |
             ### Standalone Windows x64 Binary
             - **SHA-256 (`WinPenguins.exe`)**: `${{ steps.hash.outputs.sha256 }}` (also attached as `SHA256SUMS.txt`)
+            - **WinGet manifests**: Attached as `winget-manifests-${{ github.ref_name }}.zip` (see `docs/DISTRIBUTION.md`)
             - **Build provenance**: Compiled from source in [GitHub Actions run #${{ github.run_number }}](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
 
             > [!NOTE]
-            > **Windows SmartScreen Notice:** `WinPenguins.exe` ships unsigned (no paid Authenticode certificate), so Windows Defender SmartScreen may show *"Windows protected your PC"* on first launch. Click **More info → Run anyway** (or right-click → **Properties** → **Unblock**), or verify the SHA-256 checksum above before running:
+            > **Windows SmartScreen Notice:** Until Authenticode code signing (e.g., SignPath Foundation) is enabled, `WinPenguins.exe` ships unsigned so Windows Defender SmartScreen may show *"Windows protected your PC"* on first launch. Click **More info → Run anyway** (or right-click → **Properties** → **Unblock**), or verify the SHA-256 checksum above before running:
             > ```powershell
             > (Get-FileHash .\WinPenguins.exe -Algorithm SHA256).Hash
             > ```

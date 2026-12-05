@@ -27,7 +27,7 @@ Animated penguins drop onto your monitors, stroll across window titlebars and th
 | Live Desktop Overlay | Windows 11 Fluent Options |
 | :---: | :---: |
 | ![WinPenguins running on Windows 11 desktop](docs/screenshots/desktop-showcase.png) | ![WinPenguins Options dialog](docs/screenshots/options-ui.png) |
-| *Crew roles, Desktop Toys (Fish Snack, Trampoline, Twin Portals), emotes & Let It Snow* | *5-page Fluent UI with Auto Dark/Light theme sync, Mood Presets & live preview* |
+| *Crew roles, unique personalities, Desktop Toys, emotes & Let It Snow* | *6-page Fluent UI with Colony Roster, Auto Dark/Light sync, Mood Presets & live preview* |
 
 ---
 
@@ -39,7 +39,7 @@ Animated penguins drop onto your monitors, stroll across window titlebars and th
 2. Run it directly — it ships as a self-contained single-file `win-x64` binary with no separate `.NET` runtime required.
 
 > [!NOTE]
-> **Windows SmartScreen Notice:** Because `WinPenguins.exe` is built from source in [GitHub Actions](.github/workflows/ci-release.yml) without a paid Authenticode code-signing certificate, Windows may show *"Windows protected your PC"* on first download. Click **More info → Run anyway** (or right-click → **Properties** → **Unblock**), and optionally verify the download hash against the release's `SHA256SUMS.txt` via `(Get-FileHash .\WinPenguins.exe -Algorithm SHA256).Hash`.
+> **Windows SmartScreen & Distribution:** Because `WinPenguins.exe` is built from source in [GitHub Actions](.github/workflows/ci-release.yml) without a paid Authenticode code-signing certificate yet, Windows may show *"Windows protected your PC"* on first download. Click **More info → Run anyway** (or right-click → **Properties** → **Unblock**), and optionally verify the download hash against `SHA256SUMS.txt` via `(Get-FileHash .\WinPenguins.exe -Algorithm SHA256).Hash`. Each tagged release also publishes validated WinGet `1.6.0` manifests and includes an opt-in SignPath.io OSS signing hook — see [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
 
 ### Option 2 — Run from Source
 
@@ -55,20 +55,39 @@ dotnet run --project src/WinPenguins/WinPenguins.csproj -c Release
 
 | Input | Action |
 | :--- | :--- |
-| **Left-click penguin** | Make it hop and chirp (`quack`) |
-| **Left-drag & release** | Pick up and throw a penguin across monitors with momentum, or reposition a desktop toy |
-| **Right-click penguin** | Open penguin context menu (**Feed Fish Here**, **Drop Trampoline Here**, **Change Role**, **Explode**, **Scatter All**, **Options...**) |
+| **Hover over penguin** | Softly fades in a floating **name & temperament pill** with a live mood color dot; gently wiggle your cursor across a penguin to **pet** it (some love it, Grumpy ones huff and stomp away!) |
+| **Left-click penguin** | Personality-aware hop & chirp (`quack`) |
+| **Left-drag & release** | Pick up and throw a penguin across monitors (Grumpy ones squirm and kick free if held too long; Thrill-Seekers cheer when flung!), or reposition a desktop toy |
+| **Right-click penguin** | Inspect **`Name · Temperament & Quirk · Mood`**, **Feed Fish Here**, **Drop Trampoline Here**, **Change Role**, **Change Personality**, **Rename Penguin...**, **Explode**, **Scatter All**, or open **Options...** |
 | **Right-click toy** | Remove that toy or **Clear All Toys** |
-| **System tray icon** | Toggle **Pause**, **Walk Above Windows**, **Let It Snow**, **Dance to Music**, spawn **Desktop Toys**, capture a **Screenshot...**, or open **Options...** |
+| **System tray icon** | Toggle **Pause**, **Walk Above Windows**, **Let It Snow**, **Dance to Music**, spawn **Desktop Toys**, open **Colony Roster...**, capture a **Screenshot...**, check for updates in **About WinPenguins...**, or open **Options...** |
 | **`Ctrl+Alt+P`** | Global pause / hide toggle (customizable under **Options → Themes & Hotkeys**) |
 
 ---
 
 ## Features
 
+### Unique Characters & Personalities (Up to 100 Penguins)
+
+Every penguin in your colony (up to the `100` maximum) gets its own identity — stacked directly on top of Crew Roles — and is persisted across restarts and **Scatter Penguins** in `%AppData%\WinPenguins\colony.json`:
+
+- **100 Unique Names + Custom Renaming**: No two active penguins share a name, and you can rename any favorite via **Right-click → Rename Penguin...** or **Options → Colony Roster**.
+- **8 Temperaments**:
+  - **Cuddly**: Loves gentle cursor petting (`♥`), clicks, gentle carries, and quickly perches on a still cursor.
+  - **Grumpy**: Hates being touched or grabbed — flashes `Angry`, squirms furiously while held, kicks out of your grip if held too long, and stomps away huffily.
+  - **Shy**: Startles (`!`) and scoots away from fast cursors, but warms up (`Sparkle` / `♥`) to slow gentle petting or Fish Snacks.
+  - **Thrill-Seeker**: Cheers (`Sparkle`) on fast throws and actively seeks out nearby Trampolines and paired Portals.
+  - **Chill**: Waddles gently, takes cozy naps (`Zzz`), and stays unbothered when clicked or held.
+  - **Curious**: Walks over to a calm nearby cursor, stops beside it to look up (`?`), and then strolls on naturally.
+  - **Dramatic**: Over-the-top hops, faster tumble spins, eager music dancing, and celebratory fall landings.
+  - **Mischievous**: Cheeky slides, playful wiggle when grabbed, and hop-boops on passing walkers.
+- **10 Stackable Quirks**: **Foodie** (spots Fish Snacks farther away & sprints faster), **Climber**, **Slider**, **Social** (strolls with buddies), **Loner** (sidesteps before bumping), **Groovy**, **Acrobat**, **Napper**, **Explorer**, and **Daydreamer**.
+- **Short-Term Mood & Trust**: Repeatedly tossing grumpy or shy penguins gives them a temporary grudge that cools naturally over time or melts immediately when you drop them a Fish Snack.
+- **Hover Name Tags & Colony Roster**: GPU-rendered DirectWrite hover pills show `Name · Temperament` + live mood color dot without stealing focus (toggleable in Options), and **Options → Colony Roster** lets you browse live moods, rename, switch roles/personalities, or randomize any penguin.
+
 ### Penguin Crew Roles
 
-Customize the active mix in **Options → Penguins & Motion** or switch any individual penguin live via **Right-click → Change Role**:
+Customize the active mix in **Options → Penguins & Motion** or switch any individual penguin live via **Right-click → Change Role** or **Options → Colony Roster**:
 
 | Role | Signature Look | Distinct Behavior |
 | :--- | :--- | :--- |
@@ -82,11 +101,11 @@ Customize the active mix in **Options → Penguins & Motion** or switch any indi
 
 ### Rendering, Physics & Windows Integration
 
-- **Hardware-accelerated Direct2D + DirectComposition**: Per-monitor `WS_EX_NOREDIRECTIONBITMAP` composition layers, GPU sprite-sheet atlases, high-resolution waitable-timer pacing (`60` / `120` / `240` FPS), `Matrix3x2` tilt/spin/squash-and-stretch springs, soft grounded contact shadows, procedural vector emotes (`♥`, `♪`, `!`, `Zzz`), and automatic DXGI/Direct2D device-lost recovery across sleep/wake, driver updates, and monitor dock events.
+- **Hardware-accelerated Direct2D + DirectComposition**: Per-monitor `WS_EX_NOREDIRECTIONBITMAP` composition layers, GPU sprite-sheet atlases, high-resolution waitable-timer pacing (`60` / `120` / `240` FPS), `Matrix3x2` tilt/spin/squash-and-stretch springs, soft grounded contact shadows, 7 procedural vector emotes (`♥`, `♪`, `!`, `Zzz`, `Angry`, `?`, `Sparkle`), DirectWrite hover nameplates, and automatic DXGI/Direct2D device-lost recovery across sleep/wake, driver updates, and monitor dock events.
 - **Mixed-DPI multi-monitor collision**: `PerMonitorV2` scaling (`Auto` per monitor or fixed `1×`–`3×`), seamless roaming across monitors of different resolutions/DPI, `DWMWA_CLOAKED` + `DWMWA_EXTENDED_FRAME_BOUNDS` + `IsZoomed` window tracking, **Walk Above Windows** vs **Desktop Only** modes, and per-process exclusion filtering.
-- **Interactive Desktop Toys & Snow**: Spawn, drag, and interact with **Fish Snacks**, **Trampolines**, and linked **Twin Portals** across displays, enable falling **Let It Snow** flakes that cap window titlebars and scatter underfoot, and watch penguins **Cursor Perch** on an idle mouse pointer before flinging off on a brisk mouse shake.
+- **Interactive Desktop Toys & Snow**: Spawn, drag, and interact with **Fish Snacks**, **Trampolines**, and linked **Twin Portals** across displays (with automatic taskbar/window surfacing so toys never get trapped underneath), enable falling **Let It Snow** flakes that cap window titlebars and scatter underfoot, and watch penguins **Cursor Perch** on an idle mouse pointer before flinging off on a brisk mouse shake.
 - **Ambient awareness & audio**: Windows WASAPI peak-meter **Dance to Music**, automatic pause/hide during fullscreen apps, Focus Assist / Presentation mode, Battery Saver, Session Lock (zero-GPU sleep), and configurable screen-recording processes (`obs64`, `streamlabs`, `bandicam`, `xsplit`), plus 0–100% WAV PCM volume scaling for built-in (`boom`, `eep`, `quack`) and custom WAV sound effects.
-- **Modern Windows 11 Fluent UI**: 5-page sidebar **Options** dialog (`Penguins & Motion`, `Mouse, Toys & Snow`, `Audio & Ambient`, `Display & Monitors`, `Themes & Hotkeys`) with automatic Dark/Light theme sync, **Mood Presets** (`Chill Study`, `Winter Wonderland`, `Party Mode`, `Minimal Taskbar`), and live preview with full rollback on **Cancel**.
+- **Modern Windows 11 Fluent UI & Update Check**: 6-page sidebar **Options** dialog (`Penguins & Motion`, `Colony Roster`, `Mouse, Toys & Snow`, `Audio & Ambient`, `Display & Monitors`, `Themes & Hotkeys`) with automatic Dark/Light theme sync, **Mood Presets** (`Chill Study`, `Winter Wonderland`, `Party Mode`, `Minimal Taskbar`), live preview with full rollback on **Cancel**, and an on-demand **Check for Updates** button in **About WinPenguins**.
 
 ---
 
@@ -184,14 +203,14 @@ WinPenguins also includes an 8-layer automated bug-hunting pipeline, GitHub Acti
 
 | Path | Responsibility |
 | :--- | :--- |
-| `src/WinPenguins/Engine/` | Win32-free simulation loop, penguin state machine, crew roles, desktop toys, snow & multi-monitor physics |
+| `src/WinPenguins/Engine/` | Win32-free simulation loop, penguin state machine, 100-character personality/mood engine, crew roles, desktop toys, snow & multi-monitor physics |
 | `src/WinPenguins/Assets/` | Classic BMP+mask & PNG decoders, `SmoothHD` upscaling, `theme.json` discovery/import/export & WAV PCM audio |
-| `src/WinPenguins/Platform/` | Direct2D + DirectComposition per-monitor overlays, GPU sprite atlas, dynamic hit-testing, `FramePacer`, `WindowTracker`, ambient/power monitors & screen capture |
-| `src/WinPenguins/Config/` | JSON settings persistence (`%AppData%\WinPenguins\settings.json`) & Windows startup registration |
+| `src/WinPenguins/Platform/` | Direct2D + DirectComposition per-monitor overlays, DirectWrite hover nameplates, GPU sprite atlas, dynamic hit-testing, `FramePacer`, `WindowTracker`, ambient/power monitors & screen capture |
+| `src/WinPenguins/Config/` | JSON settings & colony persistence (`%AppData%\WinPenguins\settings.json`, `colony.json`), GitHub Releases `UpdateChecker` & Windows startup registration |
 | `src/WinPenguins/Diagnostics/` | Deduplicated exception, frame-stall & GPU-recovery telemetry (`diagnostics.jsonl`) |
-| `src/WinPenguins/UI/` | System tray controller, right-click penguin/toy menus, 5-page Fluent **Options** dialog & **About** dialog |
+| `src/WinPenguins/UI/` | System tray controller, right-click penguin/toy menus, 6-page Fluent **Options** dialog (with **Colony Roster**), **Rename Penguin** & **About** dialogs |
 | `tests/WinPenguins.Tests/` | Unit tests, Roslyn AST & asset contract guards, `CsCheck` fuzzers, UI layout/contrast auditor & tab crawler, GDI/USER handle-leak tests & offscreen D2D pixel verification |
-| `scripts/` & `docs/` | Automated verification runner ([verify.ps1](scripts/verify.ps1)), screenshots & testing guide |
+| `scripts/` & `docs/` | Automated verification runner ([verify.ps1](scripts/verify.ps1)), WinGet manifest generator ([generate-winget-manifests.ps1](scripts/generate-winget-manifests.ps1)), distribution guide ([DISTRIBUTION.md](docs/DISTRIBUTION.md)), screenshots & testing guide |
 | `res/` | Original embedded sprite sheets, masks, icon & sound effects (`boom.wav`, `eep.wav`, `quack.wav`) |
 
 ---

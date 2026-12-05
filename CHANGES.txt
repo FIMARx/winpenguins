@@ -1,3 +1,9 @@
+2.3.0 (Colony Roster, Custom Names, Update Checker & WinGet/SignPath Distribution)
+  - Added a dedicated Colony Roster tab in Options (also accessible via Tray → Colony Roster...) showing every active penguin's live mood dot, name, crew role, temperament, quirk, and inline editing (custom name, role, temperament, and randomize)
+  - Added custom penguin renaming (persisted in %AppData%\WinPenguins\colony.json and shown on hover name tags and menus) via both Right-click → Rename Penguin... (new Fluent RenamePenguinDialog) and the Colony Roster tab
+  - Added an on-demand, non-intrusive "Check for Updates" button in About WinPenguins (queries GitHub Releases asynchronously via UpdateChecker and offers a one-click download link when a newer release is available)
+  - Added automated WinGet 1.6.0 portable manifest generation (scripts/generate-winget-manifests.ps1 attached to every GitHub Release as winget-manifests-v*.zip), an opt-in SignPath.io Authenticode signing hook in ci-release.yml, a complete docs/DISTRIBUTION.md guide, and a refreshed README.md
+
 2.2.1 (Personality Polish: Hover Nameplates, Playful Quirks & Colony Persistence)
   - Added GPU-rendered DirectWrite hover name tags (e.g., "Mochi · Grumpy" with live mood color dot) that fade in softly when resting your cursor over any penguin without focus stealing, plus a "Show hover name tags" toggle in Options
   - Fixed Curious and Cuddly penguins pacing back and forth under a stationary cursor (they now stop beside your cursor, look up briefly, and then stroll off naturally on a cooldown)

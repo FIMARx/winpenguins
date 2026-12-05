@@ -381,4 +381,88 @@ public sealed class VisualAndMenuTests
             form.Close();
         });
     }
+
+    [Fact]
+    public void OptionsForm_ColonyRosterTabDisplaysAndEditsLivePenguins()
+    {
+        StaRunner.Run(() =>
+        {
+            var world = new CollisionWorld([new Rectangle(0, 0, 1920, 1080)]);
+            var sim = new PenguinSimulation(world, 1.0, new Random(19));
+            sim.EnsureCount(3);
+            Penguin first = sim.Penguins[0];
+
+            var rosterHost = new ColonyRosterHost(
+                () => sim.Penguins,
+                (p, name) => p.SetPersonality(p.Personality.WithCustomName(name), resetMood: false),
+                (p, role) => p.SetSubType(role, world),
+                (p, temp) => p.SetPersonality(p.Personality.WithTemperament(temp), resetMood: true),
+                p => sim.RerollPersonality(p));
+
+            using var sound = new SoundPlayerService();
+            using var form = OptionsForm.CreateWithThemeForTest(
+                isDark: true,
+                SystemIcons.Application,
+                new AppSettings { PenguinCount = 3 },
+                sound,
+                _ => { },
+                _ => { },
+                rosterHost,
+                initialPageIndex: 1);
+
+            form.StartPosition = FormStartPosition.Manual;
+            form.Location = new Point(-32000, -32000);
+            form.Show();
+            Application.DoEvents();
+
+            static IEnumerable<Control> Walk(Control root)
+            {
+                foreach (Control child in root.Controls)
+                {
+                    yield return child;
+                    foreach (Control nested in Walk(child))
+                    {
+                        yield return nested;
+                    }
+                }
+            }
+
+            ListBox rosterList = Walk(form).OfType<ListBox>().Single();
+            Assert.Equal(3, rosterList.Items.Count);
+            Assert.Same(first, rosterList.SelectedItem);
+
+            TextBox nameBox = Walk(form).OfType<TextBox>().First(t => string.Equals(t.AccessibleName, "Selected Penguin Name", StringComparison.Ordinal));
+            FluentButton saveNameBtn = Walk(form).OfType<FluentButton>().First(b => string.Equals(b.Text, "Save Name", StringComparison.Ordinal));
+            FluentButton resetNameBtn = Walk(form).OfType<FluentButton>().First(b => string.Equals(b.Text, "Reset Name", StringComparison.Ordinal));
+
+            nameBox.Text = "Captain Mocha";
+            saveNameBtn.PerformClick();
+            Assert.Equal("Captain Mocha", first.Personality.Name);
+            Assert.True(first.Personality.HasCustomName);
+
+            resetNameBtn.PerformClick();
+            Assert.False(first.Personality.HasCustomName);
+            Assert.Equal(first.Personality.DefaultName, first.Personality.Name);
+
+            // Also verify Rename Penguin... appears and triggers callback in right-click menu.
+            Penguin? renamedTarget = null;
+            using ContextMenuStrip menu = TrayApplicationContext.BuildOverlayPenguinMenu(
+                first,
+                150,
+                150,
+                1.0,
+                sim,
+                world,
+                () => { },
+                () => { },
+                null,
+                p => renamedTarget = p);
+            ToolStripMenuItem renameItem = menu.Items.OfType<ToolStripMenuItem>()
+                .First(i => string.Equals(i.Text, "Rename Penguin...", StringComparison.Ordinal));
+            renameItem.PerformClick();
+            Assert.Same(first, renamedTarget);
+
+            form.Close();
+        });
+    }
 }

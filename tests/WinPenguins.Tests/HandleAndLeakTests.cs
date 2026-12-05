@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using WinPenguins.Assets;
 using WinPenguins.Config;
@@ -79,50 +80,21 @@ public sealed class HandleAndLeakTests
             using var sound = new SoundPlayerService();
 
             // Warmup JIT & internal WinForms caches before taking baseline handle count.
+            // Run each dialog lifecycle in a non-inlined helper so Tier-0 JIT does not keep
+            // local Form references alive on this stack frame across ForceFullGc().
             for (int i = 0; i < 2; i++)
             {
-                using var warmupOpt = new OptionsForm(icon, new AppSettings(), sound, _ => { });
-                warmupOpt.StartPosition = FormStartPosition.Manual;
-                warmupOpt.Location = new Point(-32000, -32000);
-                warmupOpt.Show();
-                for (int p = 0; p < warmupOpt.PageCount; p++)
-                {
-                    warmupOpt.SelectPage(p);
-                    Application.DoEvents();
-                }
-                warmupOpt.Close();
-
-                using var warmupAbout = new AboutForm(icon, "warmup");
-                warmupAbout.StartPosition = FormStartPosition.Manual;
-                warmupAbout.Location = new Point(-32000, -32000);
-                warmupAbout.Show();
-                Application.DoEvents();
-                warmupAbout.Close();
+                _ = RunDialogCycle(icon, sound, "warmup");
             }
 
             ForceFullGc();
             (uint startGdi, uint startUser) = DiagnosticsReporter.QueryProcessHandleCounts();
 
             const int cycles = 6;
+            var weakRefs = new List<(WeakReference Options, WeakReference About)>(cycles);
             for (int i = 0; i < cycles; i++)
             {
-                using var opt = new OptionsForm(icon, new AppSettings(), sound, _ => { });
-                opt.StartPosition = FormStartPosition.Manual;
-                opt.Location = new Point(-32000, -32000);
-                opt.Show();
-                for (int p = 0; p < opt.PageCount; p++)
-                {
-                    opt.SelectPage(p);
-                    Application.DoEvents();
-                }
-                opt.Close();
-
-                using var about = new AboutForm(icon, "cycle");
-                about.StartPosition = FormStartPosition.Manual;
-                about.Location = new Point(-32000, -32000);
-                about.Show();
-                Application.DoEvents();
-                about.Close();
+                weakRefs.Add(RunDialogCycle(icon, sound, "cycle"));
             }
 
             ForceFullGc();
@@ -131,9 +103,46 @@ public sealed class HandleAndLeakTests
             long gdiDelta = (long)endGdi - startGdi;
             long userDelta = (long)endUser - startUser;
 
+            Assert.All(weakRefs, pair =>
+            {
+                Assert.False(pair.Options.IsAlive, "OptionsForm instance survived GC after disposal.");
+                Assert.False(pair.About.IsAlive, "AboutForm instance survived GC after disposal.");
+            });
             Assert.True(gdiDelta <= 12, $"Potential GDI handle leak across {cycles} dialog cycles: delta={gdiDelta} (start={startGdi}, end={endGdi}).");
             Assert.True(userDelta <= 12, $"Potential USER handle leak across {cycles} dialog cycles: delta={userDelta} (start={startUser}, end={endUser}).");
         }, timeoutSeconds: 240);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (WeakReference Options, WeakReference About) RunDialogCycle(Icon icon, SoundPlayerService sound, string statsLabel)
+    {
+        WeakReference optionsRef;
+        using (var opt = new OptionsForm(icon, new AppSettings(), sound, _ => { }))
+        {
+            optionsRef = new WeakReference(opt);
+            opt.StartPosition = FormStartPosition.Manual;
+            opt.Location = new Point(-32000, -32000);
+            opt.Show();
+            for (int p = 0; p < opt.PageCount; p++)
+            {
+                opt.SelectPage(p);
+                Application.DoEvents();
+            }
+            opt.Close();
+        }
+
+        WeakReference aboutRef;
+        using (var about = new AboutForm(icon, statsLabel))
+        {
+            aboutRef = new WeakReference(about);
+            about.StartPosition = FormStartPosition.Manual;
+            about.Location = new Point(-32000, -32000);
+            about.Show();
+            Application.DoEvents();
+            about.Close();
+        }
+
+        return (optionsRef, aboutRef);
     }
 
     [Fact]

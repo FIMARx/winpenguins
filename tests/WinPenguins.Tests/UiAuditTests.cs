@@ -81,6 +81,68 @@ public sealed class UiAuditTests
     }
 
     [Fact]
+    public void AboutForm_CheckForUpdatesDisplaysAvailableReleaseAndPassesAudit()
+    {
+        StaRunner.Run(() =>
+        {
+            using Icon icon = LoadAppIcon();
+            using AboutForm form = AboutForm.CreateWithThemeForTest(
+                isDark: true,
+                icon,
+                "Active penguins: 8",
+                _ => Task.FromResult(new UpdateCheckResult(
+                    UpdateCheckState.UpdateAvailable,
+                    new Version(2, 3, 0),
+                    new Version(9, 9, 0),
+                    "v9.9.0",
+                    "https://github.com/FIMARx/winpenguins/releases/tag/v9.9.0",
+                    "Update available: v9.9.0 (you have v2.3.0)")));
+
+            form.StartPosition = FormStartPosition.Manual;
+            form.Location = new Point(-32000, -32000);
+            form.Show();
+            Application.DoEvents();
+
+            Task checkTask = form.TriggerUpdateCheckForTestAsync();
+            while (!checkTask.IsCompleted)
+            {
+                Application.DoEvents();
+                Thread.Sleep(5);
+            }
+            checkTask.GetAwaiter().GetResult();
+            Application.DoEvents();
+
+            Assert.Contains("v9.9.0", form.UpdateStatusText, StringComparison.Ordinal);
+            Assert.Equal("Get v9.9.0", form.UpdateButtonText);
+
+            List<string> findings = UiLayoutAuditor.AuditForm(form, "About(UpdateAvailable)");
+            form.Close();
+            Assert.True(findings.Count == 0, "AboutForm update-available audit findings:\n" + string.Join('\n', findings));
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RenamePenguinDialog_PassesLayoutContrastAuditInBothThemes(bool isDark)
+    {
+        StaRunner.Run(() =>
+        {
+            using Icon icon = LoadAppIcon();
+            var personality = WinPenguins.Engine.PenguinCharacterCatalog.CreateForSlot(1);
+            using RenamePenguinDialog dlg = RenamePenguinDialog.CreateWithThemeForTest(isDark, icon, personality);
+            dlg.StartPosition = FormStartPosition.Manual;
+            dlg.Location = new Point(-32000, -32000);
+            dlg.Show();
+            Application.DoEvents();
+
+            List<string> findings = UiLayoutAuditor.AuditForm(dlg, $"RenameDialog({(isDark ? "Dark" : "Light")})");
+            dlg.Close();
+            Assert.True(findings.Count == 0, "RenamePenguinDialog audit findings:\n" + string.Join('\n', findings));
+        });
+    }
+
+    [Fact]
     [Trait("Category", "Slow")]
     public void OptionsForm_Crawler_ExercisesAllTabsPresetsAndCancelRollback()
     {

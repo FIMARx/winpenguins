@@ -31,8 +31,13 @@ public sealed record PenguinPersonality(
     string Name,
     PenguinTemperament Temperament,
     PenguinQuirk Quirk,
-    double SpeedBias)
+    double SpeedBias,
+    bool HasCustomName = false)
 {
+    public const int MaxCustomNameLength = 28;
+
+    public string DefaultName => PenguinCharacterCatalog.GetDefaultName(CharacterId);
+
     public float BaselineMood => Temperament switch
     {
         PenguinTemperament.Cuddly => 20f,
@@ -52,6 +57,71 @@ public sealed record PenguinPersonality(
             Temperament = temperament,
             SpeedBias = PenguinCharacterCatalog.ComputeSpeedBias(CharacterId, temperament, Quirk)
         };
+
+    public PenguinPersonality WithCustomName(string? customName)
+    {
+        string? cleaned = SanitizeCustomName(customName);
+        if (string.IsNullOrEmpty(cleaned))
+        {
+            return this with { Name = DefaultName, HasCustomName = false };
+        }
+
+        return this with
+        {
+            Name = cleaned,
+            HasCustomName = !string.Equals(cleaned, DefaultName, StringComparison.Ordinal)
+        };
+    }
+
+    public static string? SanitizeCustomName(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        Span<char> buffer = stackalloc char[Math.Min(raw.Length, MaxCustomNameLength * 2)];
+        int len = 0;
+        bool prevSpace = true;
+        for (int i = 0; i < raw.Length && len < buffer.Length; i++)
+        {
+            char c = raw[i];
+            if (char.IsControl(c) || char.IsWhiteSpace(c))
+            {
+                if (!prevSpace)
+                {
+                    buffer[len++] = ' ';
+                    prevSpace = true;
+                }
+            }
+            else
+            {
+                buffer[len++] = c;
+                prevSpace = false;
+            }
+        }
+
+        while (len > 0 && buffer[len - 1] == ' ')
+        {
+            len--;
+        }
+
+        if (len == 0)
+        {
+            return null;
+        }
+
+        if (len > MaxCustomNameLength)
+        {
+            len = MaxCustomNameLength;
+            while (len > 0 && buffer[len - 1] == ' ')
+            {
+                len--;
+            }
+        }
+
+        return len > 0 ? new string(buffer[..len]) : null;
+    }
 
     public string FormatHoverLabel() =>
         $"{Name} · {GetTemperamentLabel(Temperament)}";
@@ -130,11 +200,24 @@ public static class PenguinCharacterCatalog
         return new PenguinPersonality(slot, s_names[slot], temperament, quirk, speedBias);
     }
 
-    public static PenguinPersonality CreateCustom(int characterId, PenguinTemperament temperament, PenguinQuirk quirk)
+    public static string GetDefaultName(int characterId)
+    {
+        int slot = ((characterId % RosterSize) + RosterSize) % RosterSize;
+        return s_names[slot];
+    }
+
+    public static PenguinPersonality CreateCustom(
+        int characterId,
+        PenguinTemperament temperament,
+        PenguinQuirk quirk,
+        string? customName = null)
     {
         int slot = ((characterId % RosterSize) + RosterSize) % RosterSize;
         double speedBias = ComputeSpeedBias(slot, temperament, quirk);
-        return new PenguinPersonality(slot, s_names[slot], temperament, quirk, speedBias);
+        var basePersonality = new PenguinPersonality(slot, s_names[slot], temperament, quirk, speedBias);
+        return string.IsNullOrWhiteSpace(customName)
+            ? basePersonality
+            : basePersonality.WithCustomName(customName);
     }
 
     public static PenguinPersonality AllocateUnique(IReadOnlyList<Penguin> existing, Random rng, int? excludeId = null)
