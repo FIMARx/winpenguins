@@ -7,6 +7,7 @@ using Vortice.Direct2D1;
 using Vortice.Direct3D;
 using Vortice.Direct3D11;
 using Vortice.DirectComposition;
+using Vortice.DirectWrite;
 using Vortice.DXGI;
 using Vortice.Mathematics;
 using WinPenguins.Assets;
@@ -26,6 +27,10 @@ public sealed class OverlayHost : IDisposable
     private ID2D1DeviceContext _d2dContext = null!;
     private IDCompositionDevice _dcompDevice = null!;
     private ID2D1SolidColorBrush _sharedBrush = null!;
+    private IDWriteFactory? _dwriteFactory;
+    private IDWriteTextFormat? _hoverTextFormat;
+    private IDWriteTextLayout? _cachedHoverLayout;
+    private string? _cachedHoverText;
     private GpuSpriteAtlas _gpuAtlas = null!;
     private SpriteCatalog _spriteCatalog;
 
@@ -65,7 +70,7 @@ public sealed class OverlayHost : IDisposable
         using IDXGIAdapter dxgiAdapter = dxgiDevice.GetAdapter();
         _dxgiFactory = dxgiAdapter.GetParent<IDXGIFactory2>();
 
-        _d2dFactory = D2D1.D2D1CreateFactory<ID2D1Factory1>(FactoryType.SingleThreaded);
+        _d2dFactory = D2D1.D2D1CreateFactory<ID2D1Factory1>(Vortice.Direct2D1.FactoryType.SingleThreaded);
         _d2dDevice?.Dispose();
         _d2dDevice = _d2dFactory.CreateDevice(dxgiDevice);
         _d2dContext?.Dispose();
@@ -76,6 +81,19 @@ public sealed class OverlayHost : IDisposable
         _dcompDevice = DComp.DCompositionCreateDevice<IDCompositionDevice>(dxgiDevice);
         _sharedBrush?.Dispose();
         _sharedBrush = _d2dContext.CreateSolidColorBrush(new Color4(1f, 1f, 1f, 1f));
+        _cachedHoverLayout?.Dispose();
+        _cachedHoverLayout = null;
+        _cachedHoverText = null;
+        _hoverTextFormat?.Dispose();
+        _dwriteFactory?.Dispose();
+        _dwriteFactory = DWrite.DWriteCreateFactory<IDWriteFactory>();
+        _hoverTextFormat = _dwriteFactory.CreateTextFormat(
+            "Segoe UI",
+            FontWeight.SemiBold,
+            Vortice.DirectWrite.FontStyle.Normal,
+            FontStretch.Normal,
+            11.5f);
+        _hoverTextFormat.WordWrapping = WordWrapping.NoWrap;
         _gpuAtlas?.Dispose();
         _gpuAtlas = new GpuSpriteAtlas(_d2dContext, _spriteCatalog);
     }
@@ -304,17 +322,22 @@ public sealed class OverlayHost : IDisposable
         byte opacity,
         bool forceRedraw = false,
         IReadOnlyList<DesktopToy>? toys = null,
-        SnowSystem? snow = null)
+        SnowSystem? snow = null,
+        HoverBadge? hoverBadge = null)
     {
         if (!_visible)
         {
             return;
         }
 
+        IDWriteTextLayout? hoverLayout = hoverBadge.HasValue && hoverBadge.Value.Alpha > 4
+            ? GetOrCreateHoverLayout(hoverBadge.Value.Text)
+            : null;
+
         bool needsRecovery = false;
         for (int i = 0; i < _windows.Count; i++)
         {
-            if (!_windows[i].RenderFrame(penguins, _gpuAtlas, opacity, forceRedraw, toys, snow, _sharedBrush))
+            if (!_windows[i].RenderFrame(penguins, _gpuAtlas, opacity, forceRedraw, toys, snow, _sharedBrush, hoverBadge, hoverLayout))
             {
                 needsRecovery = true;
                 break;
@@ -323,9 +346,12 @@ public sealed class OverlayHost : IDisposable
 
         if (needsRecovery && TryRecoverGpuPipeline())
         {
+            hoverLayout = hoverBadge.HasValue && hoverBadge.Value.Alpha > 4
+                ? GetOrCreateHoverLayout(hoverBadge.Value.Text)
+                : null;
             for (int i = 0; i < _windows.Count; i++)
             {
-                _windows[i].RenderFrame(penguins, _gpuAtlas, opacity, forceRedraw: true, toys, snow, _sharedBrush);
+                _windows[i].RenderFrame(penguins, _gpuAtlas, opacity, forceRedraw: true, toys, snow, _sharedBrush, hoverBadge, hoverLayout);
             }
         }
     }
@@ -336,11 +362,15 @@ public sealed class OverlayHost : IDisposable
         IReadOnlyList<Penguin> penguins,
         byte opacity = 255,
         IReadOnlyList<DesktopToy>? toys = null,
-        SnowSystem? snow = null)
+        SnowSystem? snow = null,
+        HoverBadge? hoverBadge = null)
     {
         var bounds = new Rectangle(0, 0, width, height);
         var commands = new List<DCompOverlayWindow.DrawCommand>();
         DCompOverlayWindow.PopulateCommands(penguins, bounds, toys, snow, commands, out bool hasToys, out bool hasSnow);
+        IDWriteTextLayout? hoverLayout = hoverBadge.HasValue && hoverBadge.Value.Alpha > 4
+            ? GetOrCreateHoverLayout(hoverBadge.Value.Text)
+            : null;
 
         var targetProps = new BitmapProperties1(
             new PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied),
@@ -370,7 +400,9 @@ public sealed class OverlayHost : IDisposable
                 opacity,
                 toys,
                 snow,
-                _sharedBrush);
+                _sharedBrush,
+                hoverBadge,
+                hoverLayout);
             _d2dContext.EndDraw();
         }
         finally
@@ -525,8 +557,33 @@ public sealed class OverlayHost : IDisposable
         _activeScreens.Clear();
     }
 
+    private IDWriteTextLayout? GetOrCreateHoverLayout(string text)
+    {
+        if (_dwriteFactory is null || _hoverTextFormat is null || string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        if (_cachedHoverLayout is not null && string.Equals(_cachedHoverText, text, StringComparison.Ordinal))
+        {
+            return _cachedHoverLayout;
+        }
+
+        _cachedHoverLayout?.Dispose();
+        _cachedHoverText = text;
+        _cachedHoverLayout = _dwriteFactory.CreateTextLayout(text, _hoverTextFormat, 280f, 24f);
+        return _cachedHoverLayout;
+    }
+
     private void DisposeGpuResources()
     {
+        _cachedHoverLayout?.Dispose();
+        _cachedHoverLayout = null;
+        _cachedHoverText = null;
+        _hoverTextFormat?.Dispose();
+        _hoverTextFormat = null;
+        _dwriteFactory?.Dispose();
+        _dwriteFactory = null;
         _gpuAtlas?.Dispose();
         _gpuAtlas = null!;
         _sharedBrush?.Dispose();

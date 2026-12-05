@@ -53,6 +53,9 @@ public sealed record PenguinPersonality(
             SpeedBias = PenguinCharacterCatalog.ComputeSpeedBias(CharacterId, temperament, Quirk)
         };
 
+    public string FormatHoverLabel() =>
+        $"{Name} · {GetTemperamentLabel(Temperament)}";
+
     public string FormatMenuHeader(float mood) =>
         $"{Name} · {GetTemperamentLabel(Temperament)} & {GetQuirkLabel(Quirk)} · {DescribeMood(mood)}";
 
@@ -123,6 +126,13 @@ public static class PenguinCharacterCatalog
         int quirkIndex = ((temperamentIndex * 3) + (slot / 8)) % 10;
         var temperament = (PenguinTemperament)temperamentIndex;
         var quirk = (PenguinQuirk)quirkIndex;
+        double speedBias = ComputeSpeedBias(slot, temperament, quirk);
+        return new PenguinPersonality(slot, s_names[slot], temperament, quirk, speedBias);
+    }
+
+    public static PenguinPersonality CreateCustom(int characterId, PenguinTemperament temperament, PenguinQuirk quirk)
+    {
+        int slot = ((characterId % RosterSize) + RosterSize) % RosterSize;
         double speedBias = ComputeSpeedBias(slot, temperament, quirk);
         return new PenguinPersonality(slot, s_names[slot], temperament, quirk, speedBias);
     }

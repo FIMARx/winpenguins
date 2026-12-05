@@ -42,6 +42,7 @@ public sealed class Penguin
     public double ActionCooldown { get; set; } = 9.0;
     public double JetBoostSeconds { get; set; }
     public bool IsSeekingFish { get; set; }
+    public bool IsSeekingPlayToy { get; set; }
     public bool IsSliding => SlideSecondsRemaining > 0;
 
     // Unique character personality & short-term mood memory.
@@ -51,6 +52,7 @@ public sealed class Penguin
     public double PetAccumulatedDistance { get; set; }
     public double PetCooldown { get; set; }
     public double PersonalityReactCooldown { get; set; }
+    public double CursorWatchCooldown { get; set; }
     public double HuffySecondsRemaining { get; set; }
     public bool HoldsGrudge => Mood <= -35f;
 
@@ -61,6 +63,11 @@ public sealed class Penguin
         {
             Mood = personality.BaselineMood;
         }
+    }
+
+    public void SetMood(float mood)
+    {
+        Mood = Math.Clamp(mood, -100f, 100f);
     }
 
     public void AdjustMood(float delta)
@@ -164,6 +171,7 @@ public sealed class Penguin
         if (JetBoostSeconds > 0) JetBoostSeconds = Math.Max(0, JetBoostSeconds - dt);
         if (PetCooldown > 0) PetCooldown = Math.Max(0, PetCooldown - dt);
         if (PersonalityReactCooldown > 0) PersonalityReactCooldown = Math.Max(0, PersonalityReactCooldown - dt);
+        if (CursorWatchCooldown > 0) CursorWatchCooldown = Math.Max(0, CursorWatchCooldown - dt);
 
         float baseline = Personality.BaselineMood;
         float moodDiff = baseline - Mood;

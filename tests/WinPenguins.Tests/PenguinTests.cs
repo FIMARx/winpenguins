@@ -2297,4 +2297,197 @@ public sealed class NextLevelFeatureTests
         Assert.True(foodie.IsSeekingFish);
         Assert.Equal(FacingDirection.Right, foodie.Direction);
     }
+
+    [Fact]
+    public void PenguinPersonalities_CuriousStopsCalmlyBesideCursorWithoutPacing()
+    {
+        var world = new CollisionWorld([new Rectangle(0, 0, 1920, 1080)]);
+        var sim = new PenguinSimulation(world, scale: 1.0, rng: new Random(106));
+        var settings = new AppSettings
+        {
+            PenguinCount = 1,
+            EnablePersonalities = true,
+            InteractiveMouse = true,
+            CursorAvoidance = false,
+            CursorPerch = false,
+            EnableIdlePauses = false,
+            EnableParachutes = false
+        };
+
+        sim.EnsureCount(1);
+        Penguin curious = sim.Penguins[0];
+        curious.StartingUp = false;
+        curious.SpeedMultiplier = 1.0;
+        curious.SetPersonality(new PenguinPersonality(5, "Gizmo", PenguinTemperament.Curious, PenguinQuirk.Explorer, 1.0), resetMood: true);
+        curious.X = 300;
+        curious.Y = 1080 - curious.Height;
+        curious.SetAnimation(PenguinAnimationId.Walker, FacingDirection.Left);
+        curious.SetVelocity(-3.2, 0);
+
+        var stillCursor = new Point(390, curious.Y + 12);
+        bool pausedToLook = false;
+        for (int i = 0; i < 40; i++)
+        {
+            sim.Step(settings, 45.0, stillCursor);
+            if (curious.IsIdle && curious.CursorWatchCooldown > 0)
+            {
+                pausedToLook = true;
+                break;
+            }
+        }
+
+        Assert.True(pausedToLook, "Curious walker should walk up to a calm cursor and pause beside it instead of pacing back and forth.");
+        Assert.Equal(PenguinEmote.Curious, curious.Emote);
+    }
+
+    [Fact]
+    public void PenguinPersonalities_ThrillSeekerSeeksTrampolineAndMischievousBoopsOtherPenguin()
+    {
+        var world = new CollisionWorld([new Rectangle(0, 0, 1920, 1080)]);
+        var sim = new PenguinSimulation(world, scale: 1.0, rng: new Random(107));
+        var settings = new AppSettings
+        {
+            PenguinCount = 3,
+            EnablePersonalities = true,
+            EnableIdlePauses = false,
+            EnableParachutes = false
+        };
+
+        sim.EnsureCount(3);
+        Penguin thrill = sim.Penguins[0];
+        thrill.StartingUp = false;
+        thrill.SpeedMultiplier = 1.0;
+        thrill.SetPersonality(new PenguinPersonality(3, "Comet", PenguinTemperament.ThrillSeeker, PenguinQuirk.Acrobat, 1.0), resetMood: true);
+        thrill.X = 200;
+        thrill.Y = 1080 - thrill.Height;
+        thrill.SetAnimation(PenguinAnimationId.Walker, FacingDirection.Left);
+        thrill.SetVelocity(-3.2, 0);
+
+        _ = sim.Toys.SpawnToy(ToyKind.Trampoline, 420, 1080 - 14, 1.0);
+
+        // Place Mischievous and a Calm walker meeting head-on far to the right.
+        Penguin prankster = sim.Penguins[1];
+        prankster.StartingUp = false;
+        prankster.SpeedMultiplier = 1.0;
+        prankster.SetPersonality(new PenguinPersonality(7, "Bandit", PenguinTemperament.Mischievous, PenguinQuirk.Slider, 1.0), resetMood: true);
+        prankster.X = 1200;
+        prankster.Y = 1080 - prankster.Height;
+        prankster.SetAnimation(PenguinAnimationId.Walker, FacingDirection.Right);
+        prankster.SetVelocity(3.2, 0);
+
+        Penguin target = sim.Penguins[2];
+        target.StartingUp = false;
+        target.SpeedMultiplier = 1.0;
+        target.SetPersonality(new PenguinPersonality(4, "Otto", PenguinTemperament.Chill, PenguinQuirk.Explorer, 1.0), resetMood: true);
+        target.X = 1208;
+        target.Y = 1080 - target.Height;
+        target.SetAnimation(PenguinAnimationId.Walker, FacingDirection.Left);
+        target.SetVelocity(-3.2, 0);
+
+        sim.Step(settings, 45.0);
+
+        Assert.True(thrill.IsSeekingPlayToy, "Thrill-Seeker should actively seek a nearby Trampoline.");
+        Assert.Equal(FacingDirection.Right, thrill.Direction);
+        Assert.Equal(PenguinAnimationId.Faller, prankster.Animation);
+        Assert.True(prankster.VelocityY < 0, "Mischievous penguin should do a cheeky hop-boop when meeting another walker.");
+        Assert.Equal(PenguinEmote.Sparkle, prankster.Emote);
+        Assert.Equal(PenguinEmote.Alert, target.Emote);
+
+        for (int i = 0; i < 80 && sim.TrampolineBouncesCount == 0; i++)
+        {
+            sim.Step(settings, 45.0);
+        }
+
+        Assert.Equal(1, sim.TrampolineBouncesCount);
+    }
+
+    [Fact]
+    public void PenguinPersonalities_LonerSidestepsBeforeCollision()
+    {
+        var world = new CollisionWorld([new Rectangle(0, 0, 1920, 1080)]);
+        var sim = new PenguinSimulation(world, scale: 1.0, rng: new Random(108));
+        var settings = new AppSettings
+        {
+            PenguinCount = 2,
+            EnablePersonalities = true,
+            EnableIdlePauses = false,
+            EnableParachutes = false
+        };
+
+        sim.EnsureCount(2);
+        Penguin loner = sim.Penguins[0];
+        loner.StartingUp = false;
+        loner.SetPersonality(new PenguinPersonality(12, "Lumi", PenguinTemperament.Chill, PenguinQuirk.Loner, 1.0), resetMood: true);
+        loner.X = 500;
+        loner.Y = 1080 - loner.Height;
+        loner.SetAnimation(PenguinAnimationId.Walker, FacingDirection.Right);
+        loner.SetVelocity(3.2, 0);
+
+        Penguin other = sim.Penguins[1];
+        other.StartingUp = false;
+        other.SetPersonality(new PenguinPersonality(0, "Pingu", PenguinTemperament.Cuddly, PenguinQuirk.Explorer, 1.0), resetMood: true);
+        other.X = 545;
+        other.Y = 1080 - other.Height;
+        other.SetAnimation(PenguinAnimationId.Walker, FacingDirection.Left);
+        other.SetVelocity(-3.2, 0);
+
+        sim.Step(settings, 45.0);
+
+        Assert.Equal(FacingDirection.Left, loner.Direction);
+        Assert.True(loner.PersonalityReactCooldown > 0);
+    }
+
+    [Fact]
+    public void PenguinPersonalities_ScatterAllAndColonyPersistencePreserveIdentitiesRolesAndMoods()
+    {
+        var world = new CollisionWorld([new Rectangle(0, 0, 1920, 1080)]);
+        var sim = new PenguinSimulation(world, scale: 1.0, rng: new Random(109));
+        sim.EnsureCount(5);
+
+        sim.Penguins[0].SetSubType(PenguinSubType.Chef, world);
+        sim.Penguins[0].SetPersonality(sim.Penguins[0].Personality.WithTemperament(PenguinTemperament.Grumpy), resetMood: false);
+        sim.Penguins[0].SetMood(-38f);
+
+        sim.Penguins[1].SetSubType(PenguinSubType.King, world);
+        sim.Penguins[1].SetPersonality(sim.Penguins[1].Personality.WithTemperament(PenguinTemperament.Cuddly), resetMood: false);
+        sim.Penguins[1].SetMood(52f);
+
+        string[] namesBeforeScatter = sim.Penguins.Select(p => p.Personality.Name).ToArray();
+        sim.ScatterAll();
+
+        Assert.Equal(namesBeforeScatter, sim.Penguins.Select(p => p.Personality.Name).ToArray());
+        Assert.Equal(PenguinSubType.Chef, sim.Penguins[0].SubType);
+        Assert.Equal(PenguinTemperament.Grumpy, sim.Penguins[0].Personality.Temperament);
+        Assert.Equal(-38f, sim.Penguins[0].Mood, precision: 2);
+        Assert.Equal(PenguinSubType.King, sim.Penguins[1].SubType);
+        Assert.Equal(52f, sim.Penguins[1].Mood, precision: 2);
+
+        string tempFile = Path.Combine(Path.GetTempPath(), $"winpenguins-colony-{Guid.NewGuid():N}.json");
+        try
+        {
+            IReadOnlyList<SavedPenguinProfile> snapshot = sim.CaptureColonySnapshot();
+            SettingsStore.SaveColony(snapshot, tempFile);
+            IReadOnlyList<SavedPenguinProfile> loaded = SettingsStore.LoadColony(tempFile);
+            Assert.Equal(5, loaded.Count);
+
+            var restoredSim = new PenguinSimulation(world, scale: 1.0, rng: new Random(200));
+            restoredSim.RestoreColony(loaded, targetCount: 8);
+
+            Assert.Equal(8, restoredSim.Penguins.Count);
+            Assert.Equal(8, restoredSim.Penguins.Select(p => p.Personality.CharacterId).Distinct().Count());
+            Assert.Equal(namesBeforeScatter, restoredSim.Penguins.Take(5).Select(p => p.Personality.Name).ToArray());
+            Assert.Equal(PenguinSubType.Chef, restoredSim.Penguins[0].SubType);
+            Assert.Equal(PenguinTemperament.Grumpy, restoredSim.Penguins[0].Personality.Temperament);
+            Assert.Equal(-38f, restoredSim.Penguins[0].Mood, precision: 2);
+            Assert.Equal(PenguinSubType.King, restoredSim.Penguins[1].SubType);
+            Assert.Equal(52f, restoredSim.Penguins[1].Mood, precision: 2);
+        }
+        finally
+        {
+            if (File.Exists(tempFile))
+            {
+                File.Delete(tempFile);
+            }
+        }
+    }
 }

@@ -5,11 +5,14 @@ using Vortice.DCommon;
 using Vortice.Direct2D1;
 using Vortice.Direct3D11;
 using Vortice.DirectComposition;
+using Vortice.DirectWrite;
 using Vortice.DXGI;
 using Vortice.Mathematics;
 using WinPenguins.Engine;
 
 namespace WinPenguins.Platform;
+
+public readonly record struct HoverBadge(int AnchorCenterX, int AnchorTopY, string Text, float Mood, byte Alpha);
 
 public sealed class DCompOverlayWindow : NativeWindow, IDisposable
 {
@@ -27,6 +30,7 @@ public sealed class DCompOverlayWindow : NativeWindow, IDisposable
     private bool _topmost;
     private bool _hadContent = true;
     private byte _lastOpacity = 255;
+    private HoverBadge? _lastHoverBadge;
     private bool _clickThrough = true;
     private bool _capturing;
     private Func<int, int, bool>? _pointHitTest;
@@ -201,7 +205,9 @@ public sealed class DCompOverlayWindow : NativeWindow, IDisposable
         bool forceRedraw = false,
         IReadOnlyList<DesktopToy>? toys = null,
         SnowSystem? snow = null,
-        ID2D1SolidColorBrush? sharedBrush = null)
+        ID2D1SolidColorBrush? sharedBrush = null,
+        HoverBadge? hoverBadge = null,
+        IDWriteTextLayout? hoverTextLayout = null)
     {
         if (Handle == IntPtr.Zero)
         {
@@ -209,13 +215,24 @@ public sealed class DCompOverlayWindow : NativeWindow, IDisposable
         }
 
         PopulateCommands(penguins, _bounds, toys, snow, _currentCommands, out bool hasToysInMonitor, out bool hasSnowInMonitor);
+        HoverBadge? badgeInMonitor = hoverBadge.HasValue &&
+            hoverBadge.Value.Alpha > 4 &&
+            _bounds.Contains(hoverBadge.Value.AnchorCenterX, Math.Clamp(hoverBadge.Value.AnchorTopY, _bounds.Top, _bounds.Bottom - 1))
+            ? hoverBadge
+            : null;
+        bool hasHoverInMonitor = badgeInMonitor.HasValue && hoverTextLayout is not null;
 
-        if (_currentCommands.Count == 0 && !hasToysInMonitor && !hasSnowInMonitor && !_hadContent && !forceRedraw)
+        if (_currentCommands.Count == 0 && !hasToysInMonitor && !hasSnowInMonitor && !hasHoverInMonitor && !_hadContent && !forceRedraw)
         {
             return true;
         }
 
-        if (!forceRedraw && !hasToysInMonitor && !hasSnowInMonitor && opacity == _lastOpacity && CommandsMatch(_lastCommands, _currentCommands))
+        if (!forceRedraw &&
+            !hasToysInMonitor &&
+            !hasSnowInMonitor &&
+            opacity == _lastOpacity &&
+            _lastHoverBadge == badgeInMonitor &&
+            CommandsMatch(_lastCommands, _currentCommands))
         {
             return true;
         }
@@ -234,7 +251,9 @@ public sealed class DCompOverlayWindow : NativeWindow, IDisposable
                 opacity,
                 toys,
                 snow,
-                sharedBrush);
+                sharedBrush,
+                badgeInMonitor,
+                hoverTextLayout);
             _d2dContext.EndDraw();
             _swapChain.Present(0, PresentFlags.None);
         }
@@ -248,8 +267,9 @@ public sealed class DCompOverlayWindow : NativeWindow, IDisposable
             _d2dContext.Target = null;
         }
 
-        _hadContent = _currentCommands.Count > 0 || hasToysInMonitor || hasSnowInMonitor;
+        _hadContent = _currentCommands.Count > 0 || hasToysInMonitor || hasSnowInMonitor || hasHoverInMonitor;
         _lastOpacity = opacity;
+        _lastHoverBadge = badgeInMonitor;
         _lastCommands.Clear();
         _lastCommands.AddRange(_currentCommands);
         return true;
@@ -344,7 +364,9 @@ public sealed class DCompOverlayWindow : NativeWindow, IDisposable
         byte opacity,
         IReadOnlyList<DesktopToy>? toys,
         SnowSystem? snow,
-        ID2D1SolidColorBrush? sharedBrush)
+        ID2D1SolidColorBrush? sharedBrush,
+        HoverBadge? hoverBadge = null,
+        IDWriteTextLayout? hoverTextLayout = null)
     {
         d2dContext.Transform = Matrix3x2.Identity;
         d2dContext.Clear(new Color4(0f, 0f, 0f, 0f));
@@ -423,6 +445,72 @@ public sealed class DCompOverlayWindow : NativeWindow, IDisposable
         {
             RenderSnow(d2dContext, bounds, snow.Particles, alpha, sharedBrush);
         }
+
+        if (sharedBrush != null && hoverBadge.HasValue && hoverBadge.Value.Alpha > 4 && hoverTextLayout != null)
+        {
+            RenderHoverBadge(d2dContext, bounds, hoverBadge.Value, hoverTextLayout, alpha, sharedBrush);
+        }
+    }
+
+    private static void RenderHoverBadge(
+        ID2D1DeviceContext d2dContext,
+        Rectangle bounds,
+        HoverBadge badge,
+        IDWriteTextLayout textLayout,
+        float overlayAlpha,
+        ID2D1SolidColorBrush brush)
+    {
+        TextMetrics metrics = textLayout.Metrics;
+        float textW = MathF.Ceiling(metrics.WidthIncludingTrailingWhitespace);
+        float textH = MathF.Ceiling(metrics.Height);
+
+        const float padX = 8f;
+        const float padY = 4f;
+        const float dotRadius = 3.2f;
+        const float dotGap = 6f;
+
+        float pillW = padX + (dotRadius * 2f) + dotGap + textW + padX;
+        float pillH = Math.Max(22f, textH + (padY * 2f));
+
+        float lx = Math.Clamp(badge.AnchorCenterX - bounds.X - (pillW * 0.5f), 6f, Math.Max(6f, bounds.Width - pillW - 6f));
+        float ly = Math.Clamp(badge.AnchorTopY - bounds.Y - pillH, 6f, Math.Max(6f, bounds.Height - pillH - 6f));
+        float radius = pillH * 0.5f;
+        float pillAlpha = overlayAlpha * (badge.Alpha / 255f);
+
+        brush.Color = new Color4(0f, 0f, 0f, 0.28f * pillAlpha);
+        d2dContext.FillRoundedRectangle(new RoundedRectangle
+        {
+            Rect = new RawRectF(lx, ly + 1.5f, lx + pillW, ly + pillH + 1.5f),
+            RadiusX = radius,
+            RadiusY = radius
+        }, brush);
+
+        var pillRect = new RoundedRectangle
+        {
+            Rect = new RawRectF(lx, ly, lx + pillW, ly + pillH),
+            RadiusX = radius,
+            RadiusY = radius
+        };
+        brush.Color = new Color4(0.11f, 0.13f, 0.17f, 0.90f * pillAlpha);
+        d2dContext.FillRoundedRectangle(pillRect, brush);
+
+        brush.Color = new Color4(1f, 1f, 1f, 0.20f * pillAlpha);
+        d2dContext.DrawRoundedRectangle(pillRect, brush, 1f);
+
+        brush.Color = badge.Mood switch
+        {
+            >= 35f => new Color4(1.0f, 0.36f, 0.55f, pillAlpha),
+            >= 10f => new Color4(0.24f, 0.84f, 0.52f, pillAlpha),
+            > -20f => new Color4(0.32f, 0.76f, 1.0f, pillAlpha),
+            _ => new Color4(1.0f, 0.32f, 0.28f, pillAlpha)
+        };
+        d2dContext.FillEllipse(new Ellipse(new Vector2(lx + padX + dotRadius, ly + (pillH * 0.5f)), dotRadius, dotRadius), brush);
+
+        brush.Color = new Color4(0.97f, 0.98f, 1.0f, pillAlpha);
+        d2dContext.DrawTextLayout(
+            new Vector2(lx + padX + (dotRadius * 2f) + dotGap, ly + ((pillH - textH) * 0.5f) - 0.5f),
+            textLayout,
+            brush);
     }
 
     private static void RenderEmote(ID2D1DeviceContext d2dContext, DrawCommand cmd, float alpha, ID2D1SolidColorBrush brush)

@@ -52,6 +52,9 @@ public sealed class TrayApplicationContext : ApplicationContext
 
     private Penguin? _grabbedPenguin;
     private DesktopToy? _grabbedToy;
+    private Penguin? _hoveredPenguin;
+    private double _hoverDwellSeconds;
+    private bool _colonySavedOnExit;
     private ContextMenuStrip? _overlayContextMenu;
     private Point _grabStartPoint;
     private bool _grabMovedSignificantly;
@@ -81,7 +84,14 @@ public sealed class TrayApplicationContext : ApplicationContext
         _overlayHost.RightClick += OnOverlayRightClick;
         _overlayHost.CaptureLost += OnOverlayCaptureLost;
         _simulation.SoundRequested += kind => _soundService.PlayEvent(kind, _settings);
-        _simulation.EnsureCount(_settings.PenguinCount);
+        if (_settings.EnablePersonalities)
+        {
+            _simulation.RestoreColony(SettingsStore.LoadColony(), _settings.PenguinCount);
+        }
+        else
+        {
+            _simulation.EnsureCount(_settings.PenguinCount);
+        }
 
         _windowTracker.ForegroundOrZOrderChanged += OnForegroundOrZOrderChanged;
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
@@ -267,7 +277,70 @@ public sealed class TrayApplicationContext : ApplicationContext
             hoverEnabled,
             _grabbedPenguin is not null || _grabbedToy is not null,
             IsInteractiveTargetAt);
-        _overlayHost.RenderAll(_simulation.Penguins, _settings.Opacity, forceRedraw, _simulation.Toys.Toys, _simulation.Snow);
+        HoverBadge? hoverBadge = ComputeHoverBadge(cursor, deltaMs);
+        _overlayHost.RenderAll(_simulation.Penguins, _settings.Opacity, forceRedraw, _simulation.Toys.Toys, _simulation.Snow, hoverBadge);
+    }
+
+    private HoverBadge? ComputeHoverBadge(Point? cursor, double deltaMs)
+    {
+        if (!_settings.EnablePersonalities ||
+            !_settings.ShowHoverNameTags ||
+            !_settings.InteractiveMouse ||
+            _grabbedPenguin is not null ||
+            _grabbedToy is not null ||
+            !cursor.HasValue ||
+            IsCursorOverOwnMenuOrDialog())
+        {
+            _hoveredPenguin = null;
+            _hoverDwellSeconds = 0;
+            return null;
+        }
+
+        Penguin? hit = _simulation.HitTest(cursor.Value.X, cursor.Value.Y);
+        if (hit is null || !hit.Active || hit.IsTerminalAnimation)
+        {
+            _hoveredPenguin = null;
+            _hoverDwellSeconds = 0;
+            return null;
+        }
+
+        if (ReferenceEquals(hit, _hoveredPenguin))
+        {
+            _hoverDwellSeconds += Math.Max(0, deltaMs / 1000.0);
+        }
+        else
+        {
+            _hoveredPenguin = hit;
+            _hoverDwellSeconds = 0;
+            return null;
+        }
+
+        const double showDelaySeconds = 0.35;
+        if (_hoverDwellSeconds < showDelaySeconds)
+        {
+            return null;
+        }
+
+        double fade = Math.Min(1.0, (_hoverDwellSeconds - showDelaySeconds) / 0.16);
+        byte alpha = (byte)Math.Clamp((int)Math.Round(fade * 255.0), 0, 255);
+        int anchorX = (int)Math.Round(hit.VisualX + (hit.Width * 0.5));
+        int emoteLift = hit.Emote != PenguinEmote.None ? 20 : 6;
+        int anchorTopY = (int)Math.Round(hit.VisualY) - emoteLift;
+        return new HoverBadge(anchorX, anchorTopY, hit.Personality.FormatHoverLabel(), hit.Mood, alpha);
+    }
+
+    private void SaveColonySnapshot()
+    {
+        if (!_settings.EnablePersonalities)
+        {
+            return;
+        }
+
+        IReadOnlyList<SavedPenguinProfile> snapshot = _simulation.CaptureColonySnapshot();
+        if (snapshot.Count > 0)
+        {
+            SettingsStore.SaveColony(snapshot);
+        }
     }
 
     private void StepExiting(double deltaMs, Point? cursor)
@@ -621,6 +694,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         UpdateAmbientPauseState();
 
         _simulation.EnsureCount(_settings.PenguinCount);
+        SaveColonySnapshot();
         StepAndRender(forceRedraw: true, deltaMs: 0);
     }
 
@@ -641,6 +715,12 @@ public sealed class TrayApplicationContext : ApplicationContext
 
     private void BeginExit()
     {
+        if (!_colonySavedOnExit)
+        {
+            SaveColonySnapshot();
+            _colonySavedOnExit = true;
+        }
+
         if (_exiting || _paused || _hiddenForFullscreen || _simulation.Penguins.Count == 0)
         {
             ExitThread();
@@ -835,7 +915,8 @@ public sealed class TrayApplicationContext : ApplicationContext
                 _simulation,
                 _world,
                 () => StepAndRender(forceRedraw: true, deltaMs: 0),
-                ShowOptions),
+                ShowOptions,
+                SaveColonySnapshot),
             screenX,
             screenY);
     }
@@ -894,7 +975,8 @@ public sealed class TrayApplicationContext : ApplicationContext
         PenguinSimulation simulation,
         CollisionWorld world,
         Action redraw,
-        Action openOptions)
+        Action openOptions,
+        Action? onColonyMutated = null)
     {
         var menu = new ContextMenuStrip();
         menu.Items.Add(new ToolStripMenuItem(hit.Personality.FormatMenuHeader(hit.Mood))
@@ -934,6 +1016,7 @@ public sealed class TrayApplicationContext : ApplicationContext
                 hit.SetSubType(r, world);
                 hit.TriggerSquash(0.84f, 1.24f);
                 hit.TriggerEmote(r == PenguinSubType.Sleepy ? PenguinEmote.Sleep : PenguinEmote.Heart, 1.4);
+                onColonyMutated?.Invoke();
                 redraw();
             })
             {
@@ -953,6 +1036,7 @@ public sealed class TrayApplicationContext : ApplicationContext
                 hit.SetPersonality(hit.Personality.WithTemperament(chosen), resetMood: true);
                 hit.TriggerSquash(0.84f, 1.24f);
                 hit.TriggerEmote(GetTemperamentPreviewEmote(chosen), 1.4);
+                onColonyMutated?.Invoke();
                 redraw();
             })
             {
@@ -966,6 +1050,7 @@ public sealed class TrayApplicationContext : ApplicationContext
             simulation.RerollPersonality(hit);
             hit.TriggerSquash(0.84f, 1.24f);
             hit.TriggerEmote(PenguinEmote.Sparkle, 1.4);
+            onColonyMutated?.Invoke();
             redraw();
         }));
         menu.Items.Add(personalityMenu);
@@ -1091,6 +1176,12 @@ public sealed class TrayApplicationContext : ApplicationContext
     {
         if (disposing)
         {
+            if (!_colonySavedOnExit)
+            {
+                SaveColonySnapshot();
+                _colonySavedOnExit = true;
+            }
+
             SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
             SystemEvents.SessionSwitch -= OnSessionSwitch;
             _windowTracker.ForegroundOrZOrderChanged -= OnForegroundOrZOrderChanged;

@@ -185,7 +185,24 @@ public sealed class ToySystem
         int centerY,
         double maxDistance,
         int? footY = null,
-        int maxFootDelta = 24)
+        int maxFootDelta = 24) =>
+        FindNearestToyInternal(centerX, centerY, maxDistance, footY, maxFootDelta, playToysOnly: false);
+
+    public DesktopToy? FindNearestPlayToy(
+        int centerX,
+        int centerY,
+        double maxDistance,
+        int footY,
+        int maxFootDelta = 30) =>
+        FindNearestToyInternal(centerX, centerY, maxDistance, footY, maxFootDelta, playToysOnly: true);
+
+    private DesktopToy? FindNearestToyInternal(
+        int centerX,
+        int centerY,
+        double maxDistance,
+        int? footY,
+        int maxFootDelta,
+        bool playToysOnly)
     {
         DesktopToy? best = null;
         double bestDistSq = maxDistance * maxDistance;
@@ -193,7 +210,24 @@ public sealed class ToySystem
         for (int i = 0; i < _toys.Count; i++)
         {
             DesktopToy t = _toys[i];
-            if (!t.Active || t.Kind != ToyKind.Fish)
+            if (!t.Active || t.IsGrabbed)
+            {
+                continue;
+            }
+
+            if (playToysOnly)
+            {
+                if (t.Kind == ToyKind.Fish)
+                {
+                    continue;
+                }
+
+                if (t.Kind is ToyKind.PortalA or ToyKind.PortalB && GetTwinPortal(t.Kind) is null)
+                {
+                    continue;
+                }
+            }
+            else if (t.Kind != ToyKind.Fish)
             {
                 continue;
             }

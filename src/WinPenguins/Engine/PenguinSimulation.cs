@@ -91,9 +91,72 @@ public sealed class PenguinSimulation
 
     public void ScatterAll()
     {
+        if (_penguins.Count == 0)
+        {
+            return;
+        }
+
+        IReadOnlyList<SavedPenguinProfile> preserved = CaptureColonySnapshot();
         int count = _penguins.Count;
         _penguins.Clear();
-        EnsureCount(count);
+        RestoreColony(preserved, count);
+    }
+
+    public IReadOnlyList<SavedPenguinProfile> CaptureColonySnapshot()
+    {
+        var result = new List<SavedPenguinProfile>(_penguins.Count);
+        Span<bool> seen = stackalloc bool[PenguinCharacterCatalog.RosterSize];
+        for (int i = 0; i < _penguins.Count; i++)
+        {
+            Penguin p = _penguins[i];
+            if (!p.Active || p.IsTerminalAnimation)
+            {
+                continue;
+            }
+
+            int slot = ((p.Personality.CharacterId % PenguinCharacterCatalog.RosterSize) + PenguinCharacterCatalog.RosterSize)
+                % PenguinCharacterCatalog.RosterSize;
+            if (seen[slot])
+            {
+                continue;
+            }
+
+            seen[slot] = true;
+            result.Add(new SavedPenguinProfile(
+                slot,
+                p.Personality.Temperament,
+                p.Personality.Quirk,
+                p.SubType,
+                p.Mood));
+        }
+
+        return result;
+    }
+
+    public void RestoreColony(IReadOnlyList<SavedPenguinProfile> saved, int targetCount)
+    {
+        targetCount = Math.Max(0, targetCount);
+        _penguins.Clear();
+
+        Span<bool> used = stackalloc bool[PenguinCharacterCatalog.RosterSize];
+        int limit = Math.Min(saved.Count, targetCount);
+        for (int i = 0; i < limit; i++)
+        {
+            SavedPenguinProfile profile = saved[i];
+            int slot = ((profile.CharacterId % PenguinCharacterCatalog.RosterSize) + PenguinCharacterCatalog.RosterSize)
+                % PenguinCharacterCatalog.RosterSize;
+            if (used[slot])
+            {
+                continue;
+            }
+
+            used[slot] = true;
+            PenguinPersonality personality = PenguinCharacterCatalog.CreateCustom(slot, profile.Temperament, profile.Quirk);
+            Penguin restored = SpawnPenguin(personality, profile.SubType, profile.Mood);
+            _penguins.Add(restored);
+        }
+
+        EnsureCount(targetCount);
     }
 
     public Penguin? HitTest(int screenX, int screenY)
@@ -370,7 +433,7 @@ public sealed class PenguinSimulation
                     cursorScreenPos.HasValue &&
                     !penguin.StartingUp)
                 {
-                    ApplyPersonalityCursorProximity(penguin, cursorScreenPos.Value, cursorSpeedPxPerSec);
+                    ApplyPersonalityCursorProximity(penguin, cursorScreenPos.Value, cursorSpeedPxPerSec, settings, anyPerching);
                 }
 
                 bool canPersonalityPerch = !_enablePersonalities ||
@@ -678,14 +741,28 @@ public sealed class PenguinSimulation
                     }
 
                     p.PreferredDirection = null;
-                    p.TriggerSquash(1.24f, 0.78f);
+                    bool splatted = false;
 
                     if (p.SubType != PenguinSubType.Jetpack && p.Y - p.TumbleStartY > splatThreshold)
                     {
                         if (p.TriggerExplosion())
                         {
+                            splatted = true;
                             SoundRequested?.Invoke(SoundEffectKind.Explosion);
                         }
+                    }
+
+                    if (!splatted &&
+                        _enablePersonalities &&
+                        p.Personality.Temperament == PenguinTemperament.Dramatic &&
+                        (p.Y - p.TumbleStartY) > 60 * s)
+                    {
+                        p.TriggerSquash(1.32f, 0.72f);
+                        p.TriggerEmote(PenguinEmote.Sparkle, 1.2);
+                    }
+                    else if (!splatted)
+                    {
+                        p.TriggerSquash(1.24f, 0.78f);
                     }
                 }
                 else
@@ -989,7 +1066,10 @@ public sealed class PenguinSimulation
         }
     }
 
-    private Penguin SpawnPenguin()
+    private Penguin SpawnPenguin(
+        PenguinPersonality? presetPersonality = null,
+        PenguinSubType presetSubType = PenguinSubType.Unspecified,
+        float? presetMood = null)
     {
         Rectangle mon = World.PickSpawnMonitor(_rng, out double monitorScale);
         double effectiveScale = monitorScale > 0 ? monitorScale : _scale;
@@ -997,7 +1077,7 @@ public sealed class PenguinSimulation
         int maxSpan = Math.Max(1, mon.Width - size);
         int spawnX = mon.Left + _rng.Next(maxSpan);
         int spawnY = mon.Top;
-        PenguinPersonality identity = PenguinCharacterCatalog.AllocateUnique(_penguins, _rng);
+        PenguinPersonality identity = presetPersonality ?? PenguinCharacterCatalog.AllocateUnique(_penguins, _rng);
         double speedMult = _enablePersonalities
             ? Math.Clamp(identity.SpeedBias * (0.95 + (_rng.NextDouble() * 0.10)), 0.72, 1.38)
             : 0.85 + (_rng.NextDouble() * 0.33);
@@ -1019,7 +1099,17 @@ public sealed class PenguinSimulation
             spawned = new Penguin(spawnX, spawnY, driftX, fallY, effectiveScale, speedMult, _specs);
         }
 
-        spawned.SetPersonality(identity, resetMood: true);
+        spawned.SetPersonality(identity, resetMood: !presetMood.HasValue);
+        if (presetMood.HasValue)
+        {
+            spawned.SetMood(presetMood.Value);
+        }
+
+        if (presetSubType != PenguinSubType.Unspecified)
+        {
+            spawned.SetSubType(presetSubType, World);
+        }
+
         return spawned;
     }
 
@@ -1147,9 +1237,10 @@ public sealed class PenguinSimulation
         double walkSpeed = 3.2 * s * p.SpeedMultiplier;
         if (Toys.Toys.Count == 0)
         {
-            if (p.IsSeekingFish)
+            if (p.IsSeekingFish || p.IsSeekingPlayToy)
             {
                 p.IsSeekingFish = false;
+                p.IsSeekingPlayToy = false;
                 if (p.Animation is PenguinAnimationId.Walker or PenguinAnimationId.SantaWalker && !p.IsSliding)
                 {
                     p.VelocityX = p.Direction == FacingDirection.Right ? walkSpeed : -walkSpeed;
@@ -1163,50 +1254,51 @@ public sealed class PenguinSimulation
         int cy = p.Y + p.Height / 2;
 
         // Seek nearby fish treats on the same reachable floor without pinning against walls.
+        bool isWalker = p.Animation is PenguinAnimationId.Walker or PenguinAnimationId.SantaWalker && !p.IsIdle;
         bool isFoodie = _enablePersonalities && p.Personality.Quirk == PenguinQuirk.Foodie;
         double fishSeekRadius = isFoodie ? 500 * s : 340 * s;
         int maxFishFootDelta = Math.Max(18, (int)(20 * s));
-        DesktopToy? nearestFish = p.Animation is PenguinAnimationId.Walker or PenguinAnimationId.SantaWalker && !p.IsIdle
+        DesktopToy? nearestFish = isWalker
             ? Toys.FindNearestFish(cx, cy, fishSeekRadius, pBounds.Bottom, maxFishFootDelta)
             : null;
 
-        bool canApproachFish = false;
-        if (nearestFish != null)
+        double fishSprintMult = p.SubType == PenguinSubType.Baby ? 1.55 : (isFoodie ? 1.50 : 1.35);
+        bool canApproachFish = nearestFish != null &&
+            TrySteerTowardToy(p, pBounds, cx, nearestFish, walkSpeed, fishSprintMult);
+        if (canApproachFish)
         {
-            int fishCx = (int)Math.Round(nearestFish.X + nearestFish.Width * 0.5);
-            FacingDirection want = fishCx > cx ? FacingDirection.Right : FacingDirection.Left;
-            CollisionDirection wantDir = want == FacingDirection.Right
-                ? CollisionDirection.Right
-                : CollisionDirection.Left;
-            bool blockedByWall = Math.Abs(fishCx - cx) > 4 &&
-                (World.IsBlocked(pBounds, wantDir) || World.HasHorizontalBarrierBetween(pBounds, fishCx));
+            p.IsSeekingFish = true;
+        }
 
-            if (!blockedByWall)
+        // Thrill-Seekers and Acrobats also actively seek nearby Trampolines and paired Portals!
+        bool canApproachPlayToy = false;
+        if (!canApproachFish &&
+            isWalker &&
+            _enablePersonalities &&
+            (p.Personality.Temperament == PenguinTemperament.ThrillSeeker || p.Personality.Quirk == PenguinQuirk.Acrobat) &&
+            p.BounceCooldown <= 0 &&
+            p.PortalCooldown <= 0)
+        {
+            DesktopToy? nearestPlayToy = Toys.FindNearestPlayToy(cx, cy, 360 * s, pBounds.Bottom, Math.Max(26, (int)(30 * s)));
+            if (nearestPlayToy != null && TrySteerTowardToy(p, pBounds, cx, nearestPlayToy, walkSpeed, 1.35))
             {
-                canApproachFish = true;
-                p.IsSeekingFish = true;
-                if (Math.Abs(fishCx - cx) > 4)
+                canApproachPlayToy = true;
+                p.IsSeekingPlayToy = true;
+                if (p.PersonalityReactCooldown <= 0)
                 {
-                    if (p.Direction != want)
-                    {
-                        p.SetAnimation(p.Animation, want);
-                    }
-
-                    double mult = p.SubType == PenguinSubType.Baby ? 1.55 : (isFoodie ? 1.50 : 1.35);
-                    double sprint = p.IsSliding ? Math.Abs(p.VelocityX) : walkSpeed * mult;
-                    p.VelocityX = want == FacingDirection.Right ? sprint : -sprint;
-                    p.VelocityY = 0;
+                    p.PersonalityReactCooldown = 2.6;
+                    p.TriggerEmote(PenguinEmote.Sparkle, 1.0);
                 }
             }
         }
 
-        if (!canApproachFish && p.IsSeekingFish)
+        bool wasSeekingAny = p.IsSeekingFish || p.IsSeekingPlayToy;
+        if (!canApproachFish) p.IsSeekingFish = false;
+        if (!canApproachPlayToy) p.IsSeekingPlayToy = false;
+        if (wasSeekingAny && !p.IsSeekingFish && !p.IsSeekingPlayToy &&
+            !p.IsSliding && p.Animation is PenguinAnimationId.Walker or PenguinAnimationId.SantaWalker)
         {
-            p.IsSeekingFish = false;
-            if (!p.IsSliding && p.Animation is PenguinAnimationId.Walker or PenguinAnimationId.SantaWalker)
-            {
-                p.VelocityX = p.Direction == FacingDirection.Right ? walkSpeed : -walkSpeed;
-            }
+            p.VelocityX = p.Direction == FacingDirection.Right ? walkSpeed : -walkSpeed;
         }
 
         for (int i = 0; i < Toys.Toys.Count; i++)
@@ -1374,31 +1466,35 @@ public sealed class PenguinSimulation
                 Rectangle rb = b.Bounds;
                 if (!ra.IntersectsWith(rb))
                 {
-                    // Baby penguins gently flock behind nearby adult walkers on the same ledge.
                     if (a.Animation is PenguinAnimationId.Walker or PenguinAnimationId.SantaWalker &&
                         b.Animation is PenguinAnimationId.Walker or PenguinAnimationId.SantaWalker &&
-                        Math.Abs(ra.Bottom - rb.Bottom) <= 8 &&
-                        Math.Abs(ra.X - rb.X) <= 160 * Math.Max(a.Scale, b.Scale) &&
-                        _rng.Next(25) == 0)
+                        Math.Abs(ra.Bottom - rb.Bottom) <= 8)
                     {
-                        if (a.SubType == PenguinSubType.Baby && b.SubType != PenguinSubType.Baby && !a.IsIdle)
+                        int horizGap = Math.Abs(ra.X - rb.X);
+                        double maxScale = Math.Max(a.Scale, b.Scale);
+
+                        // Loner penguins proactively sidestep away before bumping into another walker.
+                        if (_enablePersonalities && horizGap <= 58 * maxScale)
                         {
-                            FacingDirection follow = rb.X > ra.X ? FacingDirection.Right : FacingDirection.Left;
-                            if (a.Direction != follow)
-                            {
-                                a.SetAnimation(a.Animation, follow);
-                                double spd = 3.2 * a.Scale * a.SpeedMultiplier;
-                                a.VelocityX = follow == FacingDirection.Right ? spd : -spd;
-                            }
+                            TryLonerSidestep(a, ra, rb);
+                            TryLonerSidestep(b, rb, ra);
                         }
-                        else if (b.SubType == PenguinSubType.Baby && a.SubType != PenguinSubType.Baby && !b.IsIdle)
+
+                        // Baby penguins flock behind nearby adults; Social walkers occasionally stroll alongside buddies.
+                        if (horizGap <= 160 * maxScale && _rng.Next(25) == 0)
                         {
-                            FacingDirection follow = ra.X > rb.X ? FacingDirection.Right : FacingDirection.Left;
-                            if (b.Direction != follow)
+                            if (a.SubType == PenguinSubType.Baby && b.SubType != PenguinSubType.Baby && !a.IsIdle)
                             {
-                                b.SetAnimation(b.Animation, follow);
-                                double spd = 3.2 * b.Scale * b.SpeedMultiplier;
-                                b.VelocityX = follow == FacingDirection.Right ? spd : -spd;
+                                MatchWalkerDirection(a, rb.X > ra.X ? FacingDirection.Right : FacingDirection.Left);
+                            }
+                            else if (b.SubType == PenguinSubType.Baby && a.SubType != PenguinSubType.Baby && !b.IsIdle)
+                            {
+                                MatchWalkerDirection(b, ra.X > rb.X ? FacingDirection.Right : FacingDirection.Left);
+                            }
+                            else if (_enablePersonalities && horizGap <= 120 * maxScale)
+                            {
+                                TrySocialBuddyWalk(a, b, ra, rb);
+                                TrySocialBuddyWalk(b, a, rb, ra);
                             }
                         }
                     }
@@ -1425,6 +1521,10 @@ public sealed class PenguinSimulation
                         (a.Personality.Quirk == PenguinQuirk.Loner || a.Personality.Temperament == PenguinTemperament.Grumpy || a.HoldsGrudge);
                     bool bGrumpy = _enablePersonalities && !involvesKing &&
                         (b.Personality.Quirk == PenguinQuirk.Loner || b.Personality.Temperament == PenguinTemperament.Grumpy || b.HoldsGrudge);
+                    bool aMischievous = _enablePersonalities && !involvesKing && !aGrumpy && !bGrumpy &&
+                        a.Personality.Temperament == PenguinTemperament.Mischievous;
+                    bool bMischievous = _enablePersonalities && !involvesKing && !aGrumpy && !bGrumpy &&
+                        b.Personality.Temperament == PenguinTemperament.Mischievous;
                     bool extraSocial = _enablePersonalities && !aGrumpy && !bGrumpy &&
                         (a.Personality.Quirk == PenguinQuirk.Social || b.Personality.Quirk == PenguinQuirk.Social ||
                          a.Personality.Temperament == PenguinTemperament.Cuddly || b.Personality.Temperament == PenguinTemperament.Cuddly);
@@ -1439,6 +1539,20 @@ public sealed class PenguinSimulation
                     {
                         a.TriggerEmote(aGrumpy ? PenguinEmote.Angry : PenguinEmote.Alert, 1.2);
                         b.TriggerEmote(bGrumpy ? PenguinEmote.Angry : PenguinEmote.Alert, 1.2);
+                    }
+                    else if (aMischievous || bMischievous)
+                    {
+                        Penguin prankster = aMischievous ? a : b;
+                        Penguin target = aMischievous ? b : a;
+                        double hopVx = prankster.Direction == FacingDirection.Right ? 2.4 * prankster.Scale : -2.4 * prankster.Scale;
+                        prankster.SetAnimation(PenguinAnimationId.Faller, FacingDirection.Left);
+                        prankster.SetVelocity(hopVx, -3.8 * prankster.Scale);
+                        prankster.AdjustMood(6f);
+                        prankster.TriggerSquash(0.80f, 1.25f);
+                        prankster.TriggerEmote(PenguinEmote.Sparkle, 1.4);
+                        target.TriggerSquash(1.22f, 0.80f);
+                        target.TriggerEmote(PenguinEmote.Alert, 1.2);
+                        SoundRequested?.Invoke(SoundEffectKind.Chirp);
                     }
                     else
                     {
@@ -1842,11 +1956,110 @@ public sealed class PenguinSimulation
         SoundRequested?.Invoke(SoundEffectKind.Chirp);
     }
 
-    private void ApplyPersonalityCursorProximity(Penguin p, Point cursor, double cursorSpeedPxPerSec)
+    private bool TrySteerTowardToy(
+        Penguin p,
+        Rectangle pBounds,
+        int cx,
+        DesktopToy target,
+        double walkSpeed,
+        double sprintMult)
+    {
+        int toyCx = (int)Math.Round(target.X + (target.Width * 0.5));
+        FacingDirection want = toyCx > cx ? FacingDirection.Right : FacingDirection.Left;
+        CollisionDirection wantDir = want == FacingDirection.Right
+            ? CollisionDirection.Right
+            : CollisionDirection.Left;
+        bool blockedByWall = Math.Abs(toyCx - cx) > 4 &&
+            (World.IsBlocked(pBounds, wantDir) || World.HasHorizontalBarrierBetween(pBounds, toyCx));
+
+        if (blockedByWall)
+        {
+            return false;
+        }
+
+        if (Math.Abs(toyCx - cx) > 4)
+        {
+            if (p.Direction != want)
+            {
+                p.SetAnimation(p.Animation, want);
+            }
+
+            double sprint = p.IsSliding ? Math.Abs(p.VelocityX) : walkSpeed * sprintMult;
+            p.VelocityX = want == FacingDirection.Right ? sprint : -sprint;
+            p.VelocityY = 0;
+        }
+
+        return true;
+    }
+
+    private static void MatchWalkerDirection(Penguin p, FacingDirection dir)
+    {
+        if (p.Direction != dir)
+        {
+            p.SetAnimation(p.Animation, dir);
+            double spd = 3.2 * p.Scale * p.SpeedMultiplier;
+            p.VelocityX = dir == FacingDirection.Right ? spd : -spd;
+        }
+    }
+
+    private void TryLonerSidestep(Penguin loner, Rectangle lonerRect, Rectangle otherRect)
+    {
+        if (loner.IsIdle ||
+            loner.IsSeekingFish ||
+            loner.IsSeekingPlayToy ||
+            loner.Personality.Quirk != PenguinQuirk.Loner ||
+            loner.PersonalityReactCooldown > 0)
+        {
+            return;
+        }
+
+        bool walkingTowardOther = (otherRect.X > lonerRect.X && loner.Direction == FacingDirection.Right) ||
+            (otherRect.X < lonerRect.X && loner.Direction == FacingDirection.Left);
+        if (!walkingTowardOther)
+        {
+            return;
+        }
+
+        FacingDirection away = FlipDirection(loner.Direction);
+        CollisionDirection awayDir = away == FacingDirection.Right ? CollisionDirection.Right : CollisionDirection.Left;
+        if (!World.IsBlocked(lonerRect, awayDir))
+        {
+            MatchWalkerDirection(loner, away);
+            loner.PersonalityReactCooldown = 3.5;
+        }
+    }
+
+    private static void TrySocialBuddyWalk(Penguin social, Penguin buddy, Rectangle socialRect, Rectangle buddyRect)
+    {
+        if (social.IsIdle ||
+            social.IsSeekingFish ||
+            social.IsSeekingPlayToy ||
+            social.Personality.Quirk != PenguinQuirk.Social ||
+            social.PersonalityReactCooldown > 0 ||
+            buddy.Personality.Quirk == PenguinQuirk.Loner ||
+            buddy.Personality.Temperament == PenguinTemperament.Grumpy ||
+            buddy.HoldsGrudge)
+        {
+            return;
+        }
+
+        FacingDirection towardBuddy = buddyRect.X > socialRect.X ? FacingDirection.Right : FacingDirection.Left;
+        MatchWalkerDirection(social, towardBuddy);
+        social.PersonalityReactCooldown = 6.0;
+        social.TriggerEmote(PenguinEmote.Heart, 1.1);
+    }
+
+    private void ApplyPersonalityCursorProximity(
+        Penguin p,
+        Point cursor,
+        double cursorSpeedPxPerSec,
+        AppSettings settings,
+        bool anyPerching)
     {
         if (p.SubType == PenguinSubType.King ||
             p.IsIdle ||
             p.IsSeekingFish ||
+            p.IsSeekingPlayToy ||
             p.Animation is not (PenguinAnimationId.Walker or PenguinAnimationId.SantaWalker))
         {
             return;
@@ -1887,27 +2100,62 @@ public sealed class PenguinSimulation
         }
 
         if (p.Personality.Temperament is PenguinTemperament.Curious or PenguinTemperament.Cuddly &&
+            p.CursorWatchCooldown <= 0 &&
             cursorSpeedPxPerSec < 280.0 &&
-            Math.Abs(dx) > ScaleSize(22, s) &&
-            Math.Abs(dx) <= ScaleSize(120, s) &&
             Math.Abs(dy) <= ScaleSize(55, s))
         {
-            FacingDirection toward = cursor.X > cx ? FacingDirection.Right : FacingDirection.Left;
-            CollisionDirection towardDir = toward == FacingDirection.Right ? CollisionDirection.Right : CollisionDirection.Left;
-            if (!World.IsBlocked(p.Bounds, towardDir) && !World.HasHorizontalBarrierBetween(p.Bounds, cursor.X))
-            {
-                if (p.Direction != toward)
-                {
-                    p.SetAnimation(p.Animation, toward);
-                    p.SetVelocity(toward == FacingDirection.Right ? walkSpeed : -walkSpeed, 0);
-                }
+            int absDx = Math.Abs(dx);
+            int arriveRadius = ScaleSize(26, s);
+            int attractRadius = ScaleSize(120, s);
+            FacingDirection toward = cursor.X >= cx ? FacingDirection.Right : FacingDirection.Left;
 
-                if (p.PersonalityReactCooldown <= 0)
+            if (absDx <= arriveRadius)
+            {
+                // Stop calmly beside the cursor to look up instead of pacing back and forth underneath it.
+                bool perchCandidate = settings.CursorPerch &&
+                    !anyPerching &&
+                    cursorSpeedPxPerSec < 85.0 &&
+                    Math.Abs(cursor.Y - p.Bounds.Bottom) <= p.Height;
+                if (!perchCandidate)
                 {
-                    p.PersonalityReactCooldown = 3.2;
-                    p.TriggerEmote(
-                        p.Personality.Temperament == PenguinTemperament.Curious ? PenguinEmote.Curious : PenguinEmote.Heart,
-                        1.3);
+                    if (p.Direction != toward)
+                    {
+                        p.SetAnimation(p.Animation, toward);
+                    }
+                    p.IdleSecondsRemaining = Math.Max(
+                        p.IdleSecondsRemaining,
+                        p.Personality.Temperament == PenguinTemperament.Curious ? 1.15 : 0.85);
+                    p.ResetFrameToStanding();
+                    p.CursorWatchCooldown = 5.0;
+                    if (p.PersonalityReactCooldown <= 0)
+                    {
+                        p.PersonalityReactCooldown = 3.0;
+                        p.TriggerEmote(
+                            p.Personality.Temperament == PenguinTemperament.Curious ? PenguinEmote.Curious : PenguinEmote.Heart,
+                            1.4);
+                    }
+                }
+                return;
+            }
+
+            if (absDx <= attractRadius)
+            {
+                CollisionDirection towardDir = toward == FacingDirection.Right ? CollisionDirection.Right : CollisionDirection.Left;
+                if (!World.IsBlocked(p.Bounds, towardDir) && !World.HasHorizontalBarrierBetween(p.Bounds, cursor.X))
+                {
+                    if (p.Direction != toward)
+                    {
+                        p.SetAnimation(p.Animation, toward);
+                        p.SetVelocity(toward == FacingDirection.Right ? walkSpeed : -walkSpeed, 0);
+                    }
+
+                    if (p.PersonalityReactCooldown <= 0)
+                    {
+                        p.PersonalityReactCooldown = 3.2;
+                        p.TriggerEmote(
+                            p.Personality.Temperament == PenguinTemperament.Curious ? PenguinEmote.Curious : PenguinEmote.Heart,
+                            1.3);
+                    }
                 }
             }
         }

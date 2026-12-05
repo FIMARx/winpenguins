@@ -193,6 +193,31 @@ public sealed class VisualAndMenuTests
     }
 
     [Fact]
+    public void D2DVisual_RendersHoverNameplateBadgeWithDirectWriteText()
+    {
+        const int width = 260;
+        const int height = 100;
+
+        SpriteCatalog catalog = SpriteCatalog.LoadDefault(1.0);
+        using var host = new OverlayHost(new AppSettings { PrimaryMonitorOnly = true }, catalog);
+        host.SetVisible(false);
+        var world = new CollisionWorld([new Rectangle(0, 0, width, height)]);
+
+        Penguin mochi = CreateTestPenguin(world, catalog, PenguinSubType.Normal, PenguinAnimationId.Walker, FacingDirection.Right, 114, 58);
+        var centeredBadge = new HoverBadge(130, 50, "Mochi · Grumpy", -35f, 255);
+        byte[] frame = host.CaptureTestSceneBgra(width, height, [mochi], 255, hoverBadge: centeredBadge);
+
+        int pillPixels = CountOpaquePixels(frame, width, new Rectangle(50, 20, 160, 32));
+        Assert.True(pillPixels >= 400, $"Expected visible rounded hover nameplate pill pixels above penguin, found {pillPixels}.");
+
+        // Badge anchored near top-left edge must clamp cleanly inside monitor bounds without throwing or clipping away.
+        var cornerBadge = new HoverBadge(8, 10, "Captain Frost · Curious", 40f, 255);
+        byte[] cornerFrame = host.CaptureTestSceneBgra(width, height, [mochi], 255, hoverBadge: cornerBadge);
+        int clampedPixels = CountOpaquePixels(cornerFrame, width, new Rectangle(4, 4, 220, 32));
+        Assert.True(clampedPixels >= 400, $"Expected clamped hover nameplate pill near top-left corner, found {clampedPixels}.");
+    }
+
+    [Fact]
     public void OverlayContextMenus_AllItemsValidAndChangeRoleCoversEveryCrewSubType()
     {
         StaRunner.Run(() =>

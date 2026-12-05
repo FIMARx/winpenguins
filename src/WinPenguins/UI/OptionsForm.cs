@@ -76,6 +76,7 @@ public sealed class OptionsForm : Form
     private readonly FluentChipButton _jetpackChip;
     private readonly FluentChipButton _sleepyChip;
     private readonly FluentToggleSwitch _personalitiesToggle;
+    private readonly FluentToggleSwitch _hoverNameTagsToggle;
     private readonly FluentToggleSwitch _idlePausesToggle;
     private readonly FluentToggleSwitch _parachutesToggle;
     private readonly FluentToggleSwitch _neverSplatToggle;
@@ -267,7 +268,7 @@ public sealed class OptionsForm : Form
         brandTextPanel.Controls.Add(brandTitleLbl, 0, 0);
         var brandSubLbl = new Label
         {
-            Text = "v2.2.0 · Windows 11",
+            Text = "v2.2.1 · Windows 11",
             Font = _rowDescFont,
             ForeColor = _palette.TextSecondary,
             AutoSize = true,
@@ -373,6 +374,9 @@ public sealed class OptionsForm : Form
         AddSectionHeader(page1, "Physics & Lifelike Habits");
         FluentVerticalStack habitRows = AddCard(page1);
         _personalitiesToggle = AddToggleRow(habitRows, "Unique penguin personalities", "Every penguin gets a unique name, mood, and reactions to pets, grabs, and throws");
+        AddDivider(habitRows);
+        _hoverNameTagsToggle = AddToggleRow(habitRows, "Show hover name tags", "Display a subtle name & temperament pill when resting your cursor on a penguin");
+        _personalitiesToggle.CheckedChanged += (_, _) => _hoverNameTagsToggle.Enabled = _personalitiesToggle.Checked;
         AddDivider(habitRows);
         _idlePausesToggle = AddToggleRow(habitRows, "Occasional idle pauses & glances", "Walkers briefly stop to look around before continuing");
         AddDivider(habitRows);
@@ -859,6 +863,7 @@ public sealed class OptionsForm : Form
             AllowJetpackPenguins = _jetpackChip.Checked,
             AllowSleepyPenguins = _sleepyChip.Checked,
             EnablePersonalities = _personalitiesToggle.Checked,
+            ShowHoverNameTags = _hoverNameTagsToggle.Checked,
             EnableIdlePauses = _idlePausesToggle.Checked,
             EnableParachutes = _parachutesToggle.Checked,
             NeverSplat = _neverSplatToggle.Checked,
@@ -913,6 +918,8 @@ public sealed class OptionsForm : Form
             _jetpackChip.Checked = copy.AllowJetpackPenguins;
             _sleepyChip.Checked = copy.AllowSleepyPenguins;
             _personalitiesToggle.Checked = copy.EnablePersonalities;
+            _hoverNameTagsToggle.Checked = copy.ShowHoverNameTags;
+            _hoverNameTagsToggle.Enabled = copy.EnablePersonalities;
             _idlePausesToggle.Checked = copy.EnableIdlePauses;
             _parachutesToggle.Checked = copy.EnableParachutes;
             _neverSplatToggle.Checked = copy.NeverSplat;

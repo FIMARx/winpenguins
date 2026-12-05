@@ -1,3 +1,9 @@
+2.2.1 (Personality Polish: Hover Nameplates, Playful Quirks & Colony Persistence)
+  - Added GPU-rendered DirectWrite hover name tags (e.g., "Mochi · Grumpy" with live mood color dot) that fade in softly when resting your cursor over any penguin without focus stealing, plus a "Show hover name tags" toggle in Options
+  - Fixed Curious and Cuddly penguins pacing back and forth under a stationary cursor (they now stop beside your cursor, look up briefly, and then stroll off naturally on a cooldown)
+  - Upgraded autonomous personalities & quirks: Thrill-Seekers and Acrobats now actively seek nearby Trampolines and paired Portals, Mischievous penguins perform cheeky hop-boops on passing walkers, Dramatic penguins add landing flair after big falls, Loner penguins proactively sidestep before colliding, and Social penguins occasionally stroll together in pairs
+  - Added colony persistence (%AppData%\WinPenguins\colony.json) and updated Scatter Penguins so your penguins keep their unique names, personalities, crew roles, and mood/trust across restarts and scatters
+
 2.2.0 (Unique Penguin Characters & Personalities)
   - Added a 100-character unique penguin identity system (100 distinct names paired with 8 Temperaments — Cuddly, Grumpy, Shy, Thrill-Seeker, Chill, Curious, Dramatic, Mischievous — and 10 stackable Quirks — Foodie, Climber, Slider, Social, Loner, Groovy, Acrobat, Napper, Explorer, Daydreamer) that combines with Crew Roles
   - Added expressive per-penguin reactions to cursor petting, clicks, grabs, throws, perching, music, toys, and greetings: Grumpy penguins squirm furiously, reject touch, and kick free if held too long; Cuddly penguins love gentle pets and perching; Shy penguins startle at fast cursors but warm up to slow petting; Curious penguins walk over to inspect your cursor; Thrill-Seekers cheer when flung fast; and short-term mood grudges melt when fed a Fish Snack

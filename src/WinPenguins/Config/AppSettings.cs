@@ -41,6 +41,7 @@ public sealed class AppSettings
     public bool AllowSleepyPenguins { get; set; } = true;
 
     public bool EnablePersonalities { get; set; } = true;
+    public bool ShowHoverNameTags { get; set; } = true;
     public bool EnableIdlePauses { get; set; } = true;
     public bool EnableParachutes { get; set; } = true;
 

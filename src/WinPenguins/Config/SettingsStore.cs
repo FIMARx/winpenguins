@@ -1,7 +1,16 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Win32;
+using WinPenguins.Engine;
 
 namespace WinPenguins.Config;
+
+public sealed record SavedPenguinProfile(
+    int CharacterId,
+    [property: JsonConverter(typeof(JsonStringEnumConverter))] PenguinTemperament Temperament,
+    [property: JsonConverter(typeof(JsonStringEnumConverter))] PenguinQuirk Quirk,
+    [property: JsonConverter(typeof(JsonStringEnumConverter))] PenguinSubType SubType,
+    float Mood);
 
 public static class SettingsStore
 {
@@ -17,6 +26,8 @@ public static class SettingsStore
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WinPenguins");
 
     public static string SettingsFilePath => Path.Combine(SettingsDirectory, "settings.json");
+
+    public static string ColonyFilePath => Path.Combine(SettingsDirectory, "colony.json");
 
     public static AppSettings Load()
     {
@@ -51,6 +62,49 @@ public static class SettingsStore
         string json = JsonSerializer.Serialize(settings, JsonOptions);
         File.WriteAllText(SettingsFilePath, json);
         ApplyLaunchAtStartup(settings.LaunchAtStartup);
+    }
+
+    public static IReadOnlyList<SavedPenguinProfile> LoadColony(string? filePath = null)
+    {
+        string path = filePath ?? ColonyFilePath;
+        try
+        {
+            if (File.Exists(path))
+            {
+                string json = File.ReadAllText(path);
+                List<SavedPenguinProfile>? loaded = JsonSerializer.Deserialize<List<SavedPenguinProfile>>(json, JsonOptions);
+                if (loaded is { Count: > 0 })
+                {
+                    return loaded.Take(AppSettings.MaxPenguins).ToArray();
+                }
+            }
+        }
+        catch
+        {
+            // Ignore malformed or inaccessible colony files and spawn fresh characters.
+        }
+
+        return Array.Empty<SavedPenguinProfile>();
+    }
+
+    public static void SaveColony(IReadOnlyList<SavedPenguinProfile> profiles, string? filePath = null)
+    {
+        string path = filePath ?? ColonyFilePath;
+        try
+        {
+            string? dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrWhiteSpace(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            string json = JsonSerializer.Serialize(profiles.Take(AppSettings.MaxPenguins), JsonOptions);
+            File.WriteAllText(path, json);
+        }
+        catch
+        {
+            // Ignore IO errors gracefully so shutdown never fails.
+        }
     }
 
     public static bool IsLaunchAtStartupEnabled()
