@@ -797,18 +797,46 @@
     <section id="story" class="section section--story">
       <div class="container story-container">
         <div class="section-header section-header--story">
-          <span class="section-kicker">The Story Behind WinPenguins</span>
+          <span class="section-kicker">✦ 1999 &ndash; 2026 · The Chronicle ✦</span>
           <h2 class="section-title story-headline">Why we rebuilt a 25-year-old desktop toy from the ground up.</h2>
           <p class="section-lead">
             WinPenguins isn&rsquo;t a skin or a nostalgia wrapper &mdash; it&rsquo;s an answer to a simple question:
             <em>what if classic desktop playfulness were engineered with modern Windows graphics discipline?</em>
           </p>
+
+          <!-- Interactive 25-Year Era Timeline -->
+          <div class="story-timeline" role="navigation" aria-label="Jump to story chapter">
+            <button type="button" class="era-chip era-chip--amber is-active" data-story-jump="story-ch-1">
+              <span class="era-dot" aria-hidden="true"></span>
+              <span>1999&ndash;2005</span>
+              <small>Golden Era</small>
+            </button>
+            <span class="era-line" aria-hidden="true"></span>
+            <button type="button" class="era-chip era-chip--rose" data-story-jump="story-ch-2">
+              <span class="era-dot" aria-hidden="true"></span>
+              <span>2006&ndash;2024</span>
+              <small>DWM Shift</small>
+            </button>
+            <span class="era-line" aria-hidden="true"></span>
+            <button type="button" class="era-chip era-chip--ice" data-story-jump="story-ch-3">
+              <span class="era-dot" aria-hidden="true"></span>
+              <span>2025&ndash;2026</span>
+              <small>The Rebuild</small>
+            </button>
+            <span class="era-line" aria-hidden="true"></span>
+            <button type="button" class="era-chip era-chip--legend" data-story-jump="story-ch-4">
+              <span class="era-dot" aria-hidden="true"></span>
+              <span>25 Years Apart</span>
+              <small>Legacy vs. Modern</small>
+            </button>
+          </div>
         </div>
 
         <div class="story-chapters">
-          <article class="story-card" data-penguin-surface="true">
+          <article id="story-ch-1" class="story-card story-card--amber is-in-view" data-penguin-surface="true">
             <div class="story-card__num">01</div>
             <div class="story-card__body">
+              <span class="story-era-tag">1999 &ndash; 2005 · The Golden Era</span>
               <h3>Where It Started: Pingus, XPenguins &amp; a Playful Era of Computing</h3>
               <p>
                 Back in 1999, Robin Hogan created <strong>XPenguins</strong> for Linux desktops using Joel Fauche&rsquo;s
@@ -817,15 +845,18 @@
               </p>
               <p>
                 Anyone who ran it remembers the tiny delight of seeing penguins parachute onto their browser titlebar,
-                climb up a Notepad window, and waddle across the taskbar. Personal computers felt warm, quirky, and
-                genuinely <em>yours</em> &mdash; not just flat glass and notification badges.
+                climb up a Notepad window, and waddle across the taskbar.
               </p>
+              <div class="story-pullquote">
+                &ldquo;Personal computers felt warm, quirky, and genuinely <em>yours</em> &mdash; not just flat glass and notification badges.&rdquo;
+              </div>
             </div>
           </article>
 
-          <article class="story-card" data-penguin-surface="true">
+          <article id="story-ch-2" class="story-card story-card--rose is-in-view" data-penguin-surface="true">
             <div class="story-card__num">02</div>
             <div class="story-card__body">
+              <span class="story-era-tag">2006 &ndash; 2024 · The DWM Shift</span>
               <h3>Why the Original Broke on Windows 10 &amp; 11</h3>
               <p>
                 Two decades of Windows evolution weren&rsquo;t kind to 2000-era desktop hacks. The legacy C++/MFC
@@ -841,9 +872,10 @@
             </div>
           </article>
 
-          <article class="story-card" data-penguin-surface="true">
+          <article id="story-ch-3" class="story-card story-card--ice is-in-view" data-penguin-surface="true">
             <div class="story-card__num">03</div>
             <div class="story-card__body">
+              <span class="story-era-tag">2025 &ndash; 2026 · Rebuilt From First Principles</span>
               <h3>The Reason We Built It This Way</h3>
               <p>
                 When we rewrote WinPenguins in <strong>.NET 10</strong>, we made four deliberate choices so it could live on
@@ -874,9 +906,10 @@
             </div>
           </article>
 
-          <article class="story-card" data-penguin-surface="true">
+          <article id="story-ch-4" class="story-card story-card--legend is-in-view" data-penguin-surface="true">
             <div class="story-card__num">04</div>
             <div class="story-card__body">
+              <span class="story-era-tag">Side-by-Side · 25 Years Apart</span>
               <h3>Legacy 2000&ndash;2013 vs. Modern Windows 11 Edition</h3>
               <p>
                 Here is how every core subsystem changed under the hood to make classic desktop penguins feel native on
@@ -888,40 +921,56 @@
                     <tr>
                       <th>Subsystem</th>
                       <th>Legacy C++/MFC (2000&ndash;2013)</th>
-                      <th>WinPenguins Modern (.NET 10)</th>
+                      <th class="col-modern">WinPenguins Modern (.NET 10)</th>
                     </tr>
                   </thead>
                   <tbody>
                     <tr>
                       <td data-label="Subsystem"><strong>Drawing</strong></td>
                       <td data-label="Legacy (2000–2013)"><code>GetDC</code> + <code>BitBlt</code> on <code>SysListView32</code></td>
-                      <td data-label="Modern (.NET 10)">Per-monitor Direct2D + DirectComposition GPU layers</td>
+                      <td data-label="Modern (.NET 10)" class="col-modern">Per-monitor Direct2D + DirectComposition GPU layers</td>
                     </tr>
                     <tr>
                       <td data-label="Subsystem"><strong>Input</strong></td>
                       <td data-label="Legacy (2000–2013)">Global <code>Winmon.dll</code> <code>SetWindowsHookEx</code></td>
-                      <td data-label="Modern (.NET 10)">Zero-hook dynamic <code>WS_EX_TRANSPARENT</code> hit-testing</td>
+                      <td data-label="Modern (.NET 10)" class="col-modern">Zero-hook dynamic <code>WS_EX_TRANSPARENT</code> hit-testing</td>
                     </tr>
                     <tr>
                       <td data-label="Subsystem"><strong>Windows</strong></td>
                       <td data-label="Legacy (2000–2013)">Raw <code>GetWindowRect</code> (included invisible shadows)</td>
-                      <td data-label="Modern (.NET 10)"><code>DWMWA_CLOAKED</code> + <code>DWMWA_EXTENDED_FRAME_BOUNDS</code></td>
+                      <td data-label="Modern (.NET 10)" class="col-modern"><code>DWMWA_CLOAKED</code> + <code>DWMWA_EXTENDED_FRAME_BOUNDS</code></td>
                     </tr>
                     <tr>
                       <td data-label="Subsystem"><strong>Displays</strong></td>
                       <td data-label="Legacy (2000–2013)">Fixed 1&times; scale &amp; low-res Win32 timers</td>
-                      <td data-label="Modern (.NET 10)"><code>PerMonitorV2</code> mixed-DPI &amp; 60/120/240&nbsp;Hz pacer</td>
+                      <td data-label="Modern (.NET 10)" class="col-modern"><code>PerMonitorV2</code> mixed-DPI &amp; 60/120/240&nbsp;Hz pacer</td>
                     </tr>
                     <tr>
                       <td data-label="Subsystem"><strong>Colony</strong></td>
                       <td data-label="Legacy (2000–2013)">Identical looping walkers</td>
-                      <td data-label="Modern (.NET 10)">100 unique characters, moods, toys, Crew roles &amp; <code>colony.json</code></td>
+                      <td data-label="Modern (.NET 10)" class="col-modern">100 unique characters, moods, toys, Crew roles &amp; <code>colony.json</code></td>
                     </tr>
                   </tbody>
                 </table>
               </div>
             </div>
           </article>
+        </div>
+
+        <!-- Legendary Tribute Epigraph -->
+        <div class="story-epigraph" data-penguin-surface="true">
+          <div class="story-epigraph__crest" aria-hidden="true">
+            <img src="./assets/sprites/icon.png" alt="" width="34" height="34">
+          </div>
+          <blockquote class="story-epigraph__quote">
+            &ldquo;Twenty-five years later, the penguins are still here &mdash; sharper, kinder to your GPU, and with 100 personalities of their own.&rdquo;
+          </blockquote>
+          <div class="story-epigraph__foot">
+            <span class="story-epigraph__lineage">1999 Pingus &amp; XPenguins &rarr; 2000 WinPenguins &rarr; 2026 Modern Windows 11</span>
+            <button type="button" class="legend-summon-btn" id="btn-summon-king">
+              <span aria-hidden="true">👑</span> Summon a Legendary King
+            </button>
+          </div>
         </div>
       </div>
     </section>

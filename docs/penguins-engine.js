@@ -2708,6 +2708,81 @@
     wireContextMenu();
     wireKeyboardShortcuts();
     wireDesktopDemoCanvas();
+    wireStoryChronicle();
+  }
+
+  // ===========================
+  // Nostalgic Story Chronicle Interactions (Timeline Jump, Mouse Glow, King Summon)
+  // ===========================
+  function wireStoryChronicle() {
+    const cards = Array.from(document.querySelectorAll(".story-card"));
+    const eraChips = Array.from(document.querySelectorAll("[data-story-jump]"));
+
+    function setActiveEra(chapterId) {
+      eraChips.forEach((chip) => {
+        chip.classList.toggle("is-active", chip.getAttribute("data-story-jump") === chapterId);
+      });
+    }
+
+    eraChips.forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const id = chip.getAttribute("data-story-jump");
+        const target = id ? document.getElementById(id) : null;
+        if (!target) return;
+        setActiveEra(id);
+        target.scrollIntoView({ behavior: REDUCED_MOTION ? "auto" : "smooth", block: "center" });
+        target.classList.add("is-highlighted");
+        window.setTimeout(() => target.classList.remove("is-highlighted"), 2000);
+      });
+    });
+
+    // Subtle desktop Fluent cursor spotlight across Story cards
+    if (!IS_INITIAL_MOBILE) {
+      cards.forEach((card) => {
+        card.addEventListener("pointermove", (e) => {
+          const rect = card.getBoundingClientRect();
+          card.style.setProperty("--mx", `${Math.round(e.clientX - rect.left)}px`);
+          card.style.setProperty("--my", `${Math.round(e.clientY - rect.top)}px`);
+        }, { passive: true });
+      });
+    }
+
+    // Highlight active chapter in the 25-year timeline strip as user scrolls
+    if (typeof IntersectionObserver !== "undefined" && cards.length > 0) {
+      const obs = new IntersectionObserver((entries) => {
+        let topVisible = null;
+        entries.forEach((entry) => {
+          if (entry.isIntersecting && (!topVisible || entry.intersectionRatio > topVisible.intersectionRatio)) {
+            topVisible = entry;
+          }
+        });
+        if (topVisible && topVisible.target.id) {
+          setActiveEra(topVisible.target.id);
+        }
+      }, { rootMargin: "-25% 0px -45% 0px", threshold: [0.2, 0.55] });
+      cards.forEach((c) => obs.observe(c));
+    }
+
+    // "Summon a Legendary King" tribute button
+    const summonKingBtn = document.getElementById("btn-summon-king");
+    const ROYAL_NAMES = ["King Pingu", "Emperor Frost", "Sir Waddles", "Captain Frost", "Lord Mochi", "King Tux"];
+    let royalIdx = 0;
+    if (summonKingBtn) {
+      summonKingBtn.addEventListener("click", () => {
+        const rect = summonKingBtn.getBoundingClientRect();
+        const name = ROYAL_NAMES[royalIdx++ % ROYAL_NAMES.length];
+        spawnNamedPenguin({
+          name,
+          role: "King",
+          temperament: "ThrillSeeker",
+          quirk: "Explorer",
+          x: Math.max(70, Math.min(viewW - 70, rect.left + rect.width * 0.5)),
+          y: Math.max(topbarSafeY + 12, Math.min(viewH * 0.45, rect.top - 96))
+        });
+        spawnSparkles(rect.left + rect.width * 0.5, rect.top - 10, "#ffbe58", 12);
+        showSimToast(`👑 Summoned ${name}!`);
+      });
+    }
   }
 
   // ===========================
