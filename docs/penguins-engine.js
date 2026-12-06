@@ -468,7 +468,7 @@
     const previewSurface = simSettings.walkOnCards
       ? (cachedSurfaces.find((s) => s.top > 120 && s.top < viewH - 120) || null)
       : null;
-    const guaranteedRoles = ["Chef", "King", "DJ", "Santa", "Sleepy", "Baby"];
+    const guaranteedRoles = ["Chef", "King", "DJ", "Sleepy", "Santa", "Baby"];
     for (let i = 0; i < INITIAL_PENGUINS; i++) {
       let x = 60 + ((viewW - 120) * ((i + 0.5) / INITIAL_PENGUINS)) + (-20 + Math.random() * 40);
       let y = -30 - Math.random() * 200;
@@ -1525,21 +1525,36 @@
         ctx.fill();
       }
     } else if (p.role === "Sleepy" && !hideHat) {
-      // Cozy drooping nightcap centered on the skull
-      const capTipX = headX - dirSign * size * 0.19;
-      const capTipY = crownY + size * 0.075;
-      ctx.fillStyle = "#5b74e8";
+      // Full, plump cozy nightcap with fluffy white cuff, curved drooping cone & pom-pom
+      const frontX = headX + dirSign * size * 0.135;
+      const backX = headX - dirSign * size * 0.135;
+      const brimY = crownY + size * 0.032;
+      const capTipX = headX - dirSign * size * 0.22;
+      const capTipY = crownY - size * 0.02;
+
+      // Plump nightcap body (two non-intersecting smooth curves!)
+      const capGrad = ctx.createLinearGradient(headX, crownY - size * 0.16, capTipX, brimY);
+      capGrad.addColorStop(0, "#6e8cff");
+      capGrad.addColorStop(1, "#3f57c8");
+      ctx.fillStyle = capGrad;
       ctx.beginPath();
-      ctx.moveTo(headX - size * 0.12, crownY + size * 0.035);
-      ctx.quadraticCurveTo(headX - dirSign * size * 0.06, crownY - size * 0.11, capTipX, capTipY);
-      ctx.lineTo(headX + size * 0.11, crownY + size * 0.035);
+      ctx.moveTo(frontX, brimY);
+      ctx.quadraticCurveTo(headX + dirSign * size * 0.04, crownY - size * 0.17, headX - dirSign * size * 0.06, crownY - size * 0.155);
+      ctx.quadraticCurveTo(headX - dirSign * size * 0.18, crownY - size * 0.135, capTipX, capTipY);
+      ctx.quadraticCurveTo(headX - dirSign * size * 0.14, crownY - size * 0.055, backX, brimY);
       ctx.closePath();
       ctx.fill();
 
-      // White fluffy pom-pom at the cap tip
+      // Soft white fuzzy nightcap cuff sitting cleanly on the skull
+      ctx.fillStyle = "#eef4ff";
+      ctx.beginPath();
+      ctx.roundRect(headX - size * 0.145, brimY - size * 0.045, size * 0.29, size * 0.068, 3);
+      ctx.fill();
+
+      // Fluffy cream pom-pom attached snugly at the drooping tip
       ctx.fillStyle = "#fff6e5";
       ctx.beginPath();
-      ctx.arc(capTipX, capTipY, Math.max(2.1, size * 0.052), 0, Math.PI * 2);
+      ctx.arc(capTipX, capTipY + size * 0.01, Math.max(2.6, size * 0.062), 0, Math.PI * 2);
       ctx.fill();
     } else if (p.role === "Baby") {
       // Cozy coral/cyan neck scarf with trailing tail behind neck
