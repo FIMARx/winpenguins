@@ -87,6 +87,23 @@ html[data-sky="day"] .hero__meta {
   color: #d6e9ff;
 }
 
+/* Northern Lights Party Mode Easter Egg (Press G or Konami Code!) */
+@keyframes partyAuroraPulse {
+  0% { filter: blur(90px) hue-rotate(0deg) saturate(1.45); opacity: 0.62; }
+  50% { filter: blur(90px) hue-rotate(55deg) saturate(1.8); opacity: 0.78; }
+  100% { filter: blur(90px) hue-rotate(-30deg) saturate(1.55); opacity: 0.65; }
+}
+
+html[data-party="true"] .aurora-a {
+  background: radial-gradient(ellipse at center, rgba(56, 245, 198, 0.72), rgba(74, 152, 255, 0.34) 52%, transparent 76%);
+  animation: auroraDriftA 9s ease-in-out infinite alternate, partyAuroraPulse 6s ease-in-out infinite alternate;
+}
+
+html[data-party="true"] .aurora-b {
+  background: radial-gradient(ellipse at center, rgba(176, 108, 255, 0.64), rgba(255, 178, 86, 0.32) 52%, transparent 76%);
+  animation: auroraDriftB 11s ease-in-out infinite alternate, partyAuroraPulse 7.5s ease-in-out infinite alternate-reverse;
+}
+
 *,
 *::before,
 *::after {
@@ -1516,6 +1533,7 @@ header {
 }
 
 .glass-card {
+  position: relative;
   padding: 26px 28px;
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -1523,6 +1541,30 @@ header {
   border-top: 2px solid var(--border-top-frost);
   backdrop-filter: blur(18px);
   box-shadow: var(--shadow-card);
+  overflow: hidden;
+  transition: border-color 0.22s ease, box-shadow 0.24s ease;
+}
+
+.glass-card::after,
+.download-banner::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(380px circle at var(--mx, 50%) var(--my, 0%), rgba(110, 208, 255, 0.11), transparent 62%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.24s ease;
+}
+
+.glass-card:hover,
+.download-banner:hover {
+  border-color: rgba(136, 212, 255, 0.3);
+}
+
+.glass-card:hover::after,
+.download-banner:hover::after {
+  opacity: 1;
 }
 
 .glass-card--wide {
@@ -1723,6 +1765,18 @@ header {
 
 .gen-btn--secondary:hover {
   background: rgba(255, 255, 255, 0.12);
+  transform: translateY(-1px);
+}
+
+.gen-btn--card {
+  background: linear-gradient(135deg, rgba(255, 182, 74, 0.18), rgba(94, 202, 255, 0.16));
+  border-color: rgba(255, 198, 110, 0.45);
+  color: #fff0d2;
+}
+
+.gen-btn--card:hover {
+  background: linear-gradient(135deg, rgba(255, 182, 74, 0.28), rgba(94, 202, 255, 0.24));
+  border-color: rgba(255, 214, 138, 0.72);
   transform: translateY(-1px);
 }
 
@@ -2377,6 +2431,7 @@ header {
 }
 
 .download-banner {
+  position: relative;
   padding: 34px 36px;
   border-radius: var(--radius-lg);
   background: linear-gradient(145deg, rgba(19, 32, 58, 0.86), rgba(12, 20, 38, 0.88));
@@ -2388,6 +2443,8 @@ header {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 24px 28px;
   align-items: center;
+  overflow: hidden;
+  transition: border-color 0.24s ease;
 }
 
 .download-banner__copy h2 {
@@ -2697,6 +2754,18 @@ header {
 .site-footer__links a:hover,
 .footer-link-btn:hover {
   color: var(--accent-ice);
+}
+
+.site-footer__secrets {
+  margin: 6px 0 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  opacity: 0.84;
+}
+
+.site-footer__secrets code {
+  font-size: 0.9em;
+  padding: 0 4px;
 }
 
 /* ===========================
@@ -3336,6 +3405,8 @@ header {
 
   .story-chapters::before,
   .story-card::after,
+  .glass-card::after,
+  .download-banner::after,
   .era-line {
     display: none;
   }

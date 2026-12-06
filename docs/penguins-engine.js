@@ -497,6 +497,92 @@
   const particles = [];
   let portalPair = null;
 
+  // Interactive secrets, ambient shooting stars & village prop states
+  let partyMode = false;
+  let lanternBoosted = false;
+  let iglooPulse = 0;
+  let snowmanBounce = 0;
+  let sceneryHotspots = [];
+  const shootingStars = [];
+  let nextShootingStarIn = 8 + Math.random() * 6;
+
+  function spawnShootingStar(force = false) {
+    if (!force && (isCompactViewport || REDUCED_MOTION || simSettings.skyTheme === "day")) return;
+    if (shootingStars.length >= 6) shootingStars.shift();
+    const fromLeft = Math.random() < 0.72;
+    const startX = fromLeft ? viewW * (0.08 + Math.random() * 0.45) : viewW * (0.5 + Math.random() * 0.42);
+    const startY = 30 + Math.random() * Math.max(80, viewH * 0.28);
+    const speed = 520 + Math.random() * 240;
+    const angle = fromLeft ? (0.34 + Math.random() * 0.22) : (Math.PI - 0.34 - Math.random() * 0.22);
+    shootingStars.push({
+      x: startX,
+      y: startY,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      len: 76 + Math.random() * 44,
+      life: 0.75 + Math.random() * 0.3,
+      maxLife: 1.05,
+      color: Math.random() < 0.35 ? "#ffd88a" : "#bfeaff"
+    });
+  }
+
+  function triggerStarShower() {
+    if (simSettings.skyTheme === "day") {
+      applySettings({ skyTheme: "night" });
+    }
+    for (let i = 0; i < 5; i++) {
+      window.setTimeout(() => spawnShootingStar(true), i * 190);
+    }
+    playChirp(740, 1280, 0.14);
+    showSimToast("🌠 Arctic Shooting Star Shower!");
+  }
+
+  function triggerNootNoot() {
+    for (let i = 0; i < penguins.length; i++) {
+      const p = penguins[i];
+      if (p.state === "walker" || p.state === "nap") {
+        p.state = "walker";
+        p.hopVy = -205 - Math.random() * 55;
+      }
+      p.highlightTimer = 2.4;
+      showEmote(p, i % 2 === 0 ? "note" : "heart", 2.0);
+      spawnSparkles(p.x, p.y - p.size * 0.65, i % 2 === 0 ? "#ffd866" : "#5ecaff", 5);
+    }
+    playChirp(420, 690, 0.11);
+    window.setTimeout(() => playChirp(460, 760, 0.13), 130);
+    showSimToast("🎺 NOOT NOOT!!");
+  }
+
+  function togglePartyMode(forceOn) {
+    const next = typeof forceOn === "boolean" ? forceOn : !partyMode;
+    partyMode = next;
+    if (partyMode) {
+      document.documentElement.dataset.party = "true";
+      applySettings({ danceToMusic: true, enableSnow: true });
+      const celebrationRoles = ["DJ", "King", "Santa"];
+      for (let i = 0; i < celebrationRoles.length; i++) {
+        if (penguins.length < MAX_PENGUINS) {
+          spawnNamedPenguin({
+            role: celebrationRoles[i],
+            temperament: "ThrillSeeker",
+            x: viewW * (0.28 + i * 0.22),
+            y: 66
+          });
+        }
+      }
+      for (let i = 0; i < 3; i++) {
+        window.setTimeout(() => spawnShootingStar(true), i * 240);
+      }
+      playChirp(520, 1040, 0.14);
+      showSimToast("🌌 Northern Lights Party Mode ON! (Press G to toggle)");
+    } else {
+      delete document.documentElement.dataset.party;
+      applySettings({ danceToMusic: false });
+      showSimToast("🌙 Northern Lights Party Mode OFF");
+    }
+    sceneryDirty = true;
+  }
+
   // Desktop-only soft snow drift on top edge of the Live Preview showcase card
   const SNOW_CAP_BINS = 44;
   const snowCapHeights = new Float32Array(SNOW_CAP_BINS);
@@ -659,6 +745,9 @@
       hopOffset: 0,
       hopVy: 0,
       petCooldown: 0,
+      greetCooldown: 2 + Math.random() * 3,
+      chefFishTimer: 12 + Math.random() * 14,
+      followTimer: 0,
       dancePhase: Math.random() * Math.PI * 2,
       baseSpeed: speedBase + Math.random() * 14
     };
@@ -1118,6 +1207,8 @@
       p.stateTimer += dt;
       if (p.emoteTimer > 0) p.emoteTimer = Math.max(0, p.emoteTimer - dt);
       if (p.petCooldown > 0) p.petCooldown = Math.max(0, p.petCooldown - dt);
+      if (p.greetCooldown > 0) p.greetCooldown = Math.max(0, p.greetCooldown - dt);
+      if (p.followTimer > 0) p.followTimer = Math.max(0, p.followTimer - dt);
       if (p.highlightTimer > 0) p.highlightTimer = Math.max(0, p.highlightTimer - dt);
       if (p.portalCooldown > 0) p.portalCooldown = Math.max(0, p.portalCooldown - dt);
 
@@ -1398,6 +1489,28 @@
             if (p.emoteTimer <= 0 && Math.random() < 0.03) {
               showEmote(p, "curious", 1.3);
             }
+          } else if (p.temperament === "Cuddly" && dist > 26 && dist < 130 && Math.abs(dy) < 48 && pointerSpeed < 45) {
+            // Cuddly penguins warmly trot toward a still cursor!
+            p.dir = dx >= 0 ? 1 : 0;
+            if (dist < 42 && p.hopOffset === 0 && p.petCooldown <= 0) {
+              p.hopVy = -115;
+              p.petCooldown = 2.6;
+              showEmote(p, "heart", 1.5);
+            }
+          }
+        }
+      }
+
+      // Chef occasionally drops a surprise free Fish Snack right onto the ledge!
+      if (p.role === "Chef" && !targetFish) {
+        p.chefFishTimer -= dt;
+        if (p.chefFishTimer <= 0) {
+          p.chefFishTimer = 18 + Math.random() * 14;
+          if (fishes.length < 2) {
+            const fx = Math.max(minX + 16, Math.min(maxX - 16, p.x + (p.dir === 1 ? 30 : -30)));
+            dropFish(fx, Math.max(topbarSafeY + 12, p.y - 26));
+            p.hopVy = -115;
+            showEmote(p, "sparkle", 1.5);
           }
         }
       }
@@ -1405,6 +1518,41 @@
       p.vx = (p.dir === 1 ? 1 : -1) * moveSpeed;
       p.x += p.vx * dt;
       p.frame = (p.frame + dt * (8.5 * (moveSpeed / 48))) % 8;
+
+      // Living Penguin-to-Penguin social greetings & Baby Pingu flock-follow
+      if (p.greetCooldown <= 0) {
+        for (let j = i + 1; j < penguins.length; j++) {
+          const q = penguins[j];
+          if (q.state !== "walker" || q.surfaceId !== p.surfaceId || q.greetCooldown > 0) continue;
+          if (Math.abs(q.x - p.x) < 20) {
+            p.greetCooldown = 6 + Math.random() * 5;
+            q.greetCooldown = 6 + Math.random() * 5;
+            if (p.role === "Baby" && q.role !== "Baby") {
+              p.dir = q.dir;
+              p.followTimer = 3.2;
+              p.hopVy = -95;
+              showEmote(p, "heart", 1.3);
+            } else if (q.role === "Baby" && p.role !== "Baby") {
+              q.dir = p.dir;
+              q.followTimer = 3.2;
+              q.hopVy = -95;
+              showEmote(q, "heart", 1.3);
+            } else if (p.role === "King" || q.role === "King") {
+              const subject = p.role === "King" ? q : p;
+              subject.hopVy = -115;
+              showEmote(subject, "sparkle", 1.5);
+            } else if (p.temperament === "Grumpy" || q.temperament === "Grumpy") {
+              const grump = p.temperament === "Grumpy" ? p : q;
+              showEmote(grump, "angry", 1.4);
+            } else if (Math.random() < 0.65) {
+              p.hopVy = -85;
+              q.hopVy = -85;
+              showEmote(p, p.temperament === "Cuddly" ? "heart" : "sparkle", 1.3);
+            }
+            break;
+          }
+        }
+      }
 
       // Occasional climb onto a nearby visible card from the floor
       if (simSettings.walkOnCards && p.surfaceId === -1 && p.stateTimer > 4.5 && !targetFish && Math.random() < 0.004) {
@@ -1468,6 +1616,14 @@
   }
 
   function stepParticles(dt) {
+    if (iglooPulse > 0) {
+      iglooPulse = Math.max(0, iglooPulse - dt * 1.4);
+      sceneryDirty = true;
+    }
+    if (snowmanBounce > 0) {
+      snowmanBounce = Math.max(0, snowmanBounce - dt * 3.2);
+      sceneryDirty = true;
+    }
     for (let i = particles.length - 1; i >= 0; i--) {
       const pt = particles[i];
       pt.life -= dt;
@@ -1486,6 +1642,47 @@
   // ===========================
   function renderSnow(dt, nowSec) {
     snowCtx.clearRect(0, 0, viewW, viewH);
+
+    // Occasional peaceful Arctic shooting stars on desktop Polar Night / Arctic Dawn
+    if (!isCompactViewport && !REDUCED_MOTION && simSettings.skyTheme !== "day") {
+      nextShootingStarIn -= dt;
+      if (nextShootingStarIn <= 0) {
+        spawnShootingStar(false);
+        nextShootingStarIn = partyMode ? (2.8 + Math.random() * 3) : (11 + Math.random() * 7);
+      }
+    }
+    for (let i = shootingStars.length - 1; i >= 0; i--) {
+      const st = shootingStars[i];
+      st.life -= dt;
+      if (st.life <= 0) {
+        shootingStars.splice(i, 1);
+        continue;
+      }
+      st.x += st.vx * dt;
+      st.y += st.vy * dt;
+      const spd = Math.hypot(st.vx, st.vy) || 1;
+      const tailX = st.x - (st.vx / spd) * st.len;
+      const tailY = st.y - (st.vy / spd) * st.len;
+      const alpha = Math.min(1, st.life / 0.35) * Math.min(1, (st.maxLife - st.life) * 5);
+      snowCtx.save();
+      snowCtx.globalAlpha = Math.max(0, alpha * 0.9);
+      const grad = snowCtx.createLinearGradient(st.x, st.y, tailX, tailY);
+      grad.addColorStop(0, st.color);
+      grad.addColorStop(1, "rgba(191, 234, 255, 0)");
+      snowCtx.strokeStyle = grad;
+      snowCtx.lineWidth = 2;
+      snowCtx.lineCap = "round";
+      snowCtx.beginPath();
+      snowCtx.moveTo(st.x, st.y);
+      snowCtx.lineTo(tailX, tailY);
+      snowCtx.stroke();
+      snowCtx.fillStyle = "#ffffff";
+      snowCtx.beginPath();
+      snowCtx.arc(st.x, st.y, 1.9, 0, Math.PI * 2);
+      snowCtx.fill();
+      snowCtx.restore();
+    }
+
     if (!snowEnabled) return;
 
     const breeze = pointer.active ? Math.max(-22, Math.min(22, pointer.vx * 0.04)) : 0;
@@ -1581,8 +1778,10 @@
           const bf = (b + 0.5) / bulbs;
           const bx = x - halfW * 0.62 + halfW * 1.24 * bf;
           const by = tierBottom - 3 - Math.sin(bf * Math.PI) * 3;
-          const twinkle = 0.55 + 0.45 * Math.sin(lightPhase * 2.4 + t * 2.1 + b * 1.7);
-          const color = (t + b) % 2 === 0 ? `rgba(255, 206, 108, ${twinkle.toFixed(2)})` : `rgba(126, 224, 255, ${twinkle.toFixed(2)})`;
+          const twinkle = 0.55 + 0.45 * Math.sin(lightPhase * (partyMode ? 7.5 : 2.4) + t * 2.1 + b * 1.7);
+          const color = partyMode
+            ? ((t + b) % 3 === 0 ? `rgba(76, 245, 198, ${twinkle.toFixed(2)})` : ((t + b) % 3 === 1 ? `rgba(255, 196, 92, ${twinkle.toFixed(2)})` : `rgba(196, 134, 255, ${twinkle.toFixed(2)})`))
+            : ((t + b) % 2 === 0 ? `rgba(255, 206, 108, ${twinkle.toFixed(2)})` : `rgba(126, 224, 255, ${twinkle.toFixed(2)})`);
           g.fillStyle = color;
           g.beginPath();
           g.arc(bx, by, 1.7, 0, Math.PI * 2);
@@ -1596,7 +1795,7 @@
   function drawIgloo(g, x, baseY, scale, nowSec) {
     g.save();
     const r = 27 * scale;
-    const pulse = 0.88 + 0.12 * Math.sin(nowSec * 1.9);
+    const pulse = (0.88 + 0.12 * Math.sin(nowSec * 1.9)) + iglooPulse * 0.55;
 
     // Warm golden doorway spill onto snow
     const glow = g.createRadialGradient(x + r * 0.25, baseY - 4 * scale, 2, x + r * 0.25, baseY - 2 * scale, 34 * scale);
@@ -1655,7 +1854,7 @@
     g.save();
     const lampY = baseY - height;
     const sky = simSettings.skyTheme || "night";
-    const glowScale = sky === "day" ? 0.18 : (sky === "dawn" ? 0.65 : 1.0);
+    const glowScale = (sky === "day" ? 0.18 : (sky === "dawn" ? 0.65 : 1.0)) * (lanternBoosted ? 1.55 : 1.0);
     const pulse = (0.9 + 0.1 * Math.sin(nowSec * 2.5 + x * 0.02)) * glowScale;
 
     // Warm golden halo
@@ -1700,6 +1899,8 @@
 
   function drawSnowman(g, x, baseY, scale) {
     g.save();
+    const jiggle = snowmanBounce > 0 ? Math.sin(snowmanBounce * 24) * 3.5 * snowmanBounce : 0;
+    g.translate(jiggle, 0);
     const s = scale;
     // Bottom, middle, head snowballs
     g.fillStyle = "#d9ecfc";
@@ -1799,6 +2000,7 @@
     const wideDesktop = viewW >= 1180;
     const mediumScreen = viewW >= 780;
     const sky = simSettings.skyTheme || "night";
+    const spots = [];
 
     // 1. Soft distant snow dunes along the bottom edge
     g.fillStyle = sky === "day"
@@ -1818,25 +2020,37 @@
     if (wideDesktop) {
       // Left margin grove: pines + cozy glowing igloo + lantern
       drawPineTree(g, 38, floorY + 2, 92, 46, nowSec, true);
+      spots.push({ kind: "pine", x: 38, y: floorY - 42, r: 30 });
       drawPineTree(g, 76, floorY + 2, 66, 34, nowSec + 1, false);
       drawIgloo(g, 134, floorY + 1, 0.95, nowSec);
+      spots.push({ kind: "igloo", x: 134, y: floorY - 14, r: 30 });
       drawLantern(g, 184, floorY + 1, 60, nowSec);
+      spots.push({ kind: "lantern", x: 184, y: floorY - 34, r: 24 });
       drawSnowRock(g, 14, floorY + 2, 16, 10);
 
       // Right margin grove (positioned cleanly around the floating playground dock)
       drawPineTree(g, viewW - 36, floorY + 2, 96, 48, nowSec + 2, true);
+      spots.push({ kind: "pine", x: viewW - 36, y: floorY - 44, r: 30 });
       drawPineTree(g, viewW - 76, floorY + 2, 64, 34, nowSec + 3, false);
       drawSnowman(g, viewW - 118, floorY + 2, 0.92);
+      spots.push({ kind: "snowman", x: viewW - 118, y: floorY - 22, r: 24 });
       drawIceCrystals(g, viewW - 154, floorY + 2, 0.95);
+      spots.push({ kind: "crystal", x: viewW - 154, y: floorY - 10, r: 18 });
     } else if (mediumScreen) {
       drawPineTree(g, 32, floorY + 2, 66, 34, nowSec, true);
+      spots.push({ kind: "pine", x: 32, y: floorY - 30, r: 24 });
       drawIgloo(g, 82, floorY + 1, 0.75, nowSec);
+      spots.push({ kind: "igloo", x: 82, y: floorY - 12, r: 25 });
       drawPineTree(g, viewW - 34, floorY + 2, 68, 34, nowSec + 1, true);
+      spots.push({ kind: "pine", x: viewW - 34, y: floorY - 30, r: 24 });
       drawSnowman(g, viewW - 78, floorY + 2, 0.75);
+      spots.push({ kind: "snowman", x: viewW - 78, y: floorY - 18, r: 22 });
     } else {
       // Compact mobile winter framing
       drawPineTree(g, 24, floorY + 2, 46, 24, nowSec, false);
+      spots.push({ kind: "pine", x: 24, y: floorY - 22, r: 22 });
       drawPineTree(g, viewW - 24, floorY + 2, 48, 25, nowSec + 1, false);
+      spots.push({ kind: "pine", x: viewW - 24, y: floorY - 22, r: 22 });
     }
 
     // Subtle low ground details across the walking path (short saplings, frosted rocks & crystals)
@@ -1844,9 +2058,11 @@
       drawSnowRock(g, viewW * 0.27, floorY + 2, 13, 8);
       drawPineTree(g, viewW * 0.30, floorY + 2, 34, 19, nowSec + 0.5, false);
       drawIceCrystals(g, viewW * 0.50, floorY + 2, 0.72);
+      spots.push({ kind: "crystal", x: viewW * 0.50, y: floorY - 8, r: 16 });
       drawPineTree(g, viewW * 0.67, floorY + 2, 32, 18, nowSec + 1.5, false);
       drawSnowRock(g, viewW * 0.70, floorY + 2, 11, 7);
     }
+    sceneryHotspots = spots;
 
     // 3. Sculpted frosted snow ground shelf where penguins stroll
     const snowGrad = g.createLinearGradient(0, floorY - 5, 0, viewH);
@@ -2259,6 +2475,86 @@
     return null;
   }
 
+  let iglooSpawnIdx = 0;
+  function hitTestSceneryProp(x, y) {
+    if (!simSettings.enableScenery) return null;
+    for (let i = 0; i < sceneryHotspots.length; i++) {
+      const sp = sceneryHotspots[i];
+      if (Math.hypot(x - sp.x, y - sp.y) <= sp.r) return sp;
+    }
+    return null;
+  }
+
+  function activateSceneryProp(prop) {
+    const floorY = getFloorY();
+    if (prop.kind === "igloo") {
+      iglooPulse = 1.0;
+      sceneryDirty = true;
+      const cozyRoles = ["Sleepy", "Baby", "Santa"];
+      const role = cozyRoles[iglooSpawnIdx++ % cozyRoles.length];
+      if (penguins.length >= MAX_PENGUINS) penguins.shift();
+      const p = createPenguin({
+        role,
+        rolePinned: true,
+        temperament: role === "Sleepy" ? "Chill" : "Cuddly",
+        x: prop.x + 14,
+        y: floorY,
+        initialState: "walker",
+        initialEmote: "heart",
+        highlightName: true
+      });
+      p.surfaceId = -1;
+      p.dir = 1;
+      p.hopVy = -140;
+      penguins.push(p);
+      simSettings.penguinCount = penguins.length;
+      spawnSparkles(prop.x + 12, floorY - 12, "#ffcb6b", 10);
+      playChirp(520, 880, 0.1);
+      updateCounter();
+      notifyChange();
+      showSimToast(`🏠 ${p.name} waddled out of the cozy igloo!`);
+    } else if (prop.kind === "snowman") {
+      snowmanBounce = 1.0;
+      sceneryDirty = true;
+      spawnSparkles(prop.x, prop.y - 6, "#eef8ff", 14);
+      spawnSparkles(prop.x, prop.y - 12, "#ff8b2b", 4);
+      for (let i = 0; i < penguins.length; i++) {
+        const p = penguins[i];
+        if (p.surfaceId === -1 && Math.abs(p.x - prop.x) < 260) {
+          p.dir = prop.x >= p.x ? 1 : 0;
+          showEmote(p, "curious", 1.5);
+        }
+      }
+      playChirp(660, 980, 0.08);
+      showSimToast("⛄ Snowman snow puff!");
+    } else if (prop.kind === "lantern") {
+      lanternBoosted = !lanternBoosted;
+      sceneryDirty = true;
+      spawnSparkles(prop.x, prop.y - 18, "#ffd478", 10);
+      playChirp(lanternBoosted ? 480 : 620, lanternBoosted ? 760 : 440, 0.09);
+      showSimToast(lanternBoosted ? "🏮 Cozy lantern glow boosted!" : "🏮 Lantern returned to soft glow");
+    } else if (prop.kind === "pine") {
+      for (let k = 0; k < 12; k++) {
+        particles.push({
+          x: prop.x + (-18 + Math.random() * 36),
+          y: prop.y + (-20 + Math.random() * 24),
+          vx: -28 + Math.random() * 56,
+          vy: -24 - Math.random() * 30,
+          life: 0.75 + Math.random() * 0.45,
+          maxLife: 1.2,
+          color: "#e6f5ff",
+          r: 1.6 + Math.random() * 1.6
+        });
+      }
+      playChirp(740, 520, 0.08);
+      showSimToast("🌲 Shook snow from the Nordic pine!");
+    } else if (prop.kind === "crystal") {
+      spawnSparkles(prop.x, prop.y - 8, "#8be2ff", 11);
+      playChirp(880, 1420, 0.11);
+      showSimToast("💎 Arctic ice crystal chime!");
+    }
+  }
+
   window.addEventListener("pointermove", (e) => {
     const nx = e.clientX;
     const ny = e.clientY;
@@ -2313,7 +2609,14 @@
       }
     } else {
       pointer.petAccum = 0;
-      if (document.body.style.cursor === "grab" || document.body.style.cursor === "grabbing") {
+      const propHit = (!overUi && !isCompactViewport) ? hitTestSceneryProp(nx, ny) : null;
+      if (propHit) {
+        document.body.style.cursor = "pointer";
+      } else if (
+        document.body.style.cursor === "grab" ||
+        document.body.style.cursor === "grabbing" ||
+        document.body.style.cursor === "pointer"
+      ) {
         document.body.style.cursor = "";
       }
     }
@@ -2322,7 +2625,13 @@
   window.addEventListener("pointerdown", (e) => {
     if (!simSettings.interactiveMouse || e.button !== 0 || isInteractiveTarget(e.target)) return;
     const hit = hitTestPenguin(e.clientX, e.clientY);
-    if (!hit) return;
+    if (!hit) {
+      const prop = hitTestSceneryProp(e.clientX, e.clientY);
+      if (prop) {
+        activateSceneryProp(prop);
+      }
+      return;
+    }
 
     // On touch screens, quick tap hops playfully (without blocking scroll) while a 450ms long-press opens the Fluent penguin menu!
     if (e.pointerType === "touch") {
@@ -2736,9 +3045,10 @@
       });
     });
 
-    // Subtle desktop Fluent cursor spotlight across Story cards
+    // Subtle desktop Fluent cursor spotlight across Story, Feature & Download cards
     if (!IS_INITIAL_MOBILE) {
-      cards.forEach((card) => {
+      const glowCards = document.querySelectorAll(".story-card, .glass-card, .download-banner");
+      glowCards.forEach((card) => {
         card.addEventListener("pointermove", (e) => {
           const rect = card.getBoundingClientRect();
           card.style.setProperty("--mx", `${Math.round(e.clientX - rect.left)}px`);
@@ -2786,9 +3096,39 @@
   }
 
   // ===========================
-  // Desktop Keyboard Shortcuts (F=Fish, T=Trampoline, P=Portals, S=Snow, Space=Pause)
+  // Desktop Keyboard Shortcuts, Konami Code, Secret Words & 5-Click Logo Parade
   // ===========================
   function wireKeyboardShortcuts() {
+    const KONAMI = ["arrowup", "arrowup", "arrowdown", "arrowdown", "arrowleft", "arrowright", "arrowleft", "arrowright", "b", "a"];
+    let konamiIdx = 0;
+    let typedBuffer = "";
+
+    // Secret 5-click Penguin Parade on the topbar WinPenguins brand icon!
+    const brandLink = document.getElementById("brand-home-link");
+    if (brandLink) {
+      let logoClicks = 0;
+      let logoTimer = null;
+      brandLink.addEventListener("click", () => {
+        logoClicks++;
+        if (logoTimer) window.clearTimeout(logoTimer);
+        logoTimer = window.setTimeout(() => { logoClicks = 0; }, 2200);
+        if (logoClicks >= 5) {
+          logoClicks = 0;
+          const paradeRoles = ["King", "Chef", "DJ", "Sleepy", "Santa"];
+          paradeRoles.forEach((role, idx) => {
+            window.setTimeout(() => {
+              spawnNamedPenguin({
+                role,
+                x: Math.max(60, Math.min(viewW - 60, viewW * (0.18 + idx * 0.16))),
+                y: 66
+              });
+            }, idx * 130);
+          });
+          showSimToast("🐧 Royal Penguin Parade!");
+        }
+      });
+    }
+
     window.addEventListener("keydown", (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const modal = document.getElementById("changelog-modal");
@@ -2799,6 +3139,44 @@
       }
 
       const key = e.key.toLowerCase();
+
+      // Konami code detector (↑↑↓↓←→←→BA)
+      if (key === KONAMI[konamiIdx]) {
+        konamiIdx++;
+        if (konamiIdx === KONAMI.length) {
+          konamiIdx = 0;
+          togglePartyMode(true);
+          return;
+        }
+      } else {
+        konamiIdx = key === KONAMI[0] ? 1 : 0;
+      }
+
+      // Secret word detector ("noot", "krill", "aurora") — zero collisions with single-key hotkeys
+      if (key.length === 1 && key >= "a" && key <= "z") {
+        typedBuffer = (typedBuffer + key).slice(-10);
+        if (typedBuffer.endsWith("noot")) {
+          typedBuffer = "";
+          triggerNootNoot();
+          return;
+        }
+        if (typedBuffer.endsWith("krill")) {
+          typedBuffer = "";
+          for (let i = 0; i < 4; i++) {
+            window.setTimeout(() => {
+              dropFish(80 + Math.random() * Math.max(120, viewW - 160), Math.max(84, viewH * (0.2 + i * 0.08)));
+            }, i * 110);
+          }
+          showSimToast("🐟 Fish Frenzy!");
+          return;
+        }
+        if (typedBuffer.endsWith("aurora")) {
+          typedBuffer = "";
+          triggerStarShower();
+          return;
+        }
+      }
+
       if (key === "f") {
         dropFish(100 + Math.random() * Math.max(120, viewW - 200), Math.max(90, viewH * 0.25));
         showSimToast("🐟 Dropped Fish Snack (F)");
@@ -2811,6 +3189,8 @@
       } else if (key === "s") {
         applySettings({ enableSnow: !simSettings.enableSnow });
         showSimToast(simSettings.enableSnow ? "❄️ Falling Snow ON (S)" : "❄️ Falling Snow OFF (S)");
+      } else if (key === "g") {
+        togglePartyMode();
       } else if (e.code === "Space" && tag !== "button" && tag !== "a" && tag !== "summary") {
         e.preventDefault();
         applySettings({ paused: !simSettings.paused });
@@ -3421,6 +3801,159 @@
       });
     }
 
+    // Export shareable collector's Adoption Card PNG (560x280)
+    const saveCardBtn = document.getElementById("btn-gen-card");
+    if (saveCardBtn) {
+      saveCardBtn.addEventListener("click", () => {
+        if (!currentChar) rollCharacter();
+        const cardCanvas = document.createElement("canvas");
+        cardCanvas.width = 560;
+        cardCanvas.height = 280;
+        const cg = cardCanvas.getContext("2d");
+        if (!cg) return;
+
+        // Arctic night gradient
+        const bg = cg.createLinearGradient(0, 0, 560, 280);
+        bg.addColorStop(0, "#091327");
+        bg.addColorStop(0.55, "#112142");
+        bg.addColorStop(1, "#18294c");
+        cg.fillStyle = bg;
+        cg.fillRect(0, 0, 560, 280);
+
+        // Soft warm-gold & cyan corner glows
+        const g1 = cg.createRadialGradient(95, 130, 8, 95, 130, 150);
+        g1.addColorStop(0, "rgba(94, 202, 255, 0.25)");
+        g1.addColorStop(1, "rgba(94, 202, 255, 0)");
+        cg.fillStyle = g1;
+        cg.fillRect(0, 0, 560, 280);
+
+        const g2 = cg.createRadialGradient(470, 50, 6, 470, 50, 160);
+        g2.addColorStop(0, "rgba(255, 184, 78, 0.18)");
+        g2.addColorStop(1, "rgba(255, 184, 78, 0)");
+        cg.fillStyle = g2;
+        cg.fillRect(0, 0, 560, 280);
+
+        // Luminous dual-tone border frame
+        const borderGrad = cg.createLinearGradient(0, 0, 560, 280);
+        borderGrad.addColorStop(0, "#ffbe58");
+        borderGrad.addColorStop(0.5, "#5ecaff");
+        borderGrad.addColorStop(1, "#48d994");
+        cg.strokeStyle = borderGrad;
+        cg.lineWidth = 3;
+        cg.beginPath();
+        cg.roundRect(8, 8, 544, 264, 18);
+        cg.stroke();
+
+        // Left penguin stage box
+        cg.fillStyle = "rgba(7, 13, 27, 0.72)";
+        cg.strokeStyle = "rgba(154, 214, 255, 0.3)";
+        cg.lineWidth = 1.2;
+        cg.beginPath();
+        cg.roundRect(26, 30, 152, 220, 14);
+        cg.fill();
+        cg.stroke();
+
+        // Snow ground inside stage box
+        cg.fillStyle = "rgba(222, 242, 255, 0.85)";
+        cg.beginPath();
+        cg.ellipse(102, 226, 62, 16, 0, Math.PI, 0, false);
+        cg.fill();
+
+        // Slot pill
+        const slotTxt = `#${String(currentChar.slot + 1).padStart(3, "0")} / 100`;
+        cg.fillStyle = "#9ddcff";
+        cg.font = "600 12px Consolas, monospace";
+        cg.textAlign = "center";
+        cg.fillText(slotTxt, 102, 54);
+
+        // Crisp penguin sprite
+        const sheetKey = ROLE_WALKER_SHEET[currentChar.role] || "walker";
+        const sheet = sprites[sheetKey] || sprites.walker;
+        if (sheet && sheet.img) {
+          cg.imageSmoothingEnabled = simSettings.themeStyle !== "Classic";
+          const sc = currentChar.role === "Baby" ? 0.8 : 1.0;
+          const dw = Math.round(92 * sc);
+          const dh = Math.round(dw * (sheet.fh / sheet.fw));
+          cg.drawImage(sheet.img, 2 * sheet.fw, 1 * sheet.fh, sheet.fw, sheet.fh, Math.round(102 - dw / 2), Math.round(218 - dh), dw, dh);
+        }
+
+        // Right column text
+        cg.textAlign = "left";
+        cg.fillStyle = "#ffc670";
+        cg.font = "700 11px 'Segoe UI', sans-serif";
+        cg.fillText("WINPENGUINS ADOPTION CERTIFICATE", 198, 52);
+
+        cg.fillStyle = "#f4f9ff";
+        cg.font = "800 32px 'Segoe UI', sans-serif";
+        cg.fillText(currentChar.name, 198, 92);
+
+        // Trait pills
+        const pills = [
+          { t: ROLE_LABELS[currentChar.role] || currentChar.role, bg: "rgba(255,171,66,0.22)", bd: "rgba(255,196,108,0.6)", fg: "#ffe2b3" },
+          { t: TEMPERAMENTS[currentChar.temperament].label, bg: "rgba(94,202,255,0.22)", bd: "rgba(94,202,255,0.6)", fg: "#d8f3ff" },
+          { t: currentChar.quirk, bg: "rgba(76,227,158,0.2)", bd: "rgba(76,227,158,0.55)", fg: "#c8fce3" }
+        ];
+        let px = 198;
+        cg.font = "600 12px 'Segoe UI', sans-serif";
+        pills.forEach((pl) => {
+          const pw = Math.ceil(cg.measureText(pl.t).width) + 20;
+          cg.fillStyle = pl.bg;
+          cg.strokeStyle = pl.bd;
+          cg.lineWidth = 1;
+          cg.beginPath();
+          cg.roundRect(px, 108, pw, 26, 999);
+          cg.fill();
+          cg.stroke();
+          cg.fillStyle = pl.fg;
+          cg.fillText(pl.t, px + 10, 125);
+          px += pw + 8;
+        });
+
+        // Wrapped bio line (max 3 lines)
+        cg.fillStyle = "#c0d3ec";
+        cg.font = "400 13px 'Segoe UI', sans-serif";
+        const words = `${TEMPERAMENTS[currentChar.temperament].blurb} ${QUIRKS[currentChar.quirk]}`.split(" ");
+        let line = "";
+        let ly = 162;
+        let lineCount = 0;
+        for (let i = 0; i < words.length; i++) {
+          const test = line ? `${line} ${words[i]}` : words[i];
+          if (cg.measureText(test).width > 332 && line) {
+            cg.fillText(line, 198, ly);
+            line = words[i];
+            ly += 19;
+            lineCount++;
+            if (lineCount >= 3) break;
+          } else {
+            line = test;
+          }
+        }
+        if (line && lineCount < 3) cg.fillText(line, 198, ly);
+
+        // Footer stamp
+        cg.fillStyle = "#88a4c7";
+        cg.font = "600 11px Consolas, monospace";
+        cg.fillText("fimarx.com/winpenguins  ·  WinPenguins v2.3.1", 198, 246);
+
+        try {
+          const dataUrl = cardCanvas.toDataURL("image/png");
+          const link = document.createElement("a");
+          const slug = currentChar.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "penguin";
+          link.download = `winpenguin-${slug}.png`;
+          link.href = dataUrl;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          const orig = saveCardBtn.textContent;
+          saveCardBtn.textContent = "Saved PNG!";
+          showSimToast(`📸 Saved ${currentChar.name}'s Adoption Card!`);
+          window.setTimeout(() => { saveCardBtn.textContent = orig; }, 1800);
+        } catch {
+          showSimToast("Unable to export card in this browser");
+        }
+      });
+    }
+
     rollCharacter(1); // Start with Mochi (#002 / 100)!
 
     let genVisible = true;
@@ -3745,6 +4278,10 @@
     applySettings,
     resetDefaults: () => {
       clearSavedPrefs();
+      partyMode = false;
+      lanternBoosted = false;
+      delete document.documentElement.dataset.party;
+      sceneryDirty = true;
       for (let i = 0; i < penguins.length; i++) penguins[i].rolePinned = false;
       applySettings(cloneSettings(DEFAULT_SETTINGS), { rebalanceRoles: true });
     },
@@ -3753,6 +4290,10 @@
     spawnPortals: () => spawnPortals(),
     spawnNamedPenguin,
     explodePenguin,
+    togglePartyMode,
+    triggerNootNoot,
+    triggerStarShower,
+    getSceneryHotspots: () => sceneryHotspots.slice(),
     setSkyTheme,
     cycleSkyTheme,
     clearToys,
