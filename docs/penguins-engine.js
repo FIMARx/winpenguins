@@ -988,7 +988,10 @@
   function updateCounter() {
     const el = document.getElementById("colony-counter");
     if (el) {
-      el.textContent = `${penguins.length} roaming`;
+      const n = penguins.length;
+      el.innerHTML = `<span class="dock-counter__num">${n}</span><span class="dock-counter__sub">live</span>`;
+      el.title = `${n} penguins roaming`;
+      el.setAttribute("aria-label", `${n} penguins roaming`);
     }
   }
 
@@ -3364,38 +3367,108 @@
 
   function drawSnowCap() {
     if (isCompactViewport || REDUCED_MOTION || !simSettings.walkOnCards) return;
+
+    // 1. Dynamic interactive snow cap on the Hero Live Preview window
     const showcase = cachedSurfaces.find((s) => s.isShowcase);
-    if (!showcase || showcase.top < topbarSafeY || showcase.top > viewH - 40) return;
-
-    let maxH = 0;
-    for (let i = 0; i < SNOW_CAP_BINS; i++) {
-      if (snowCapHeights[i] > maxH) maxH = snowCapHeights[i];
-    }
-    if (maxH < 0.35) return;
-
-    const span = showcase.right - showcase.left;
-    const step = span / (SNOW_CAP_BINS - 1);
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(showcase.left, showcase.top + 1);
-    for (let i = 0; i < SNOW_CAP_BINS; i++) {
-      const px = showcase.left + i * step;
-      const py = showcase.top - snowCapHeights[i];
-      if (i === 0) {
-        ctx.lineTo(px, py);
-      } else {
-        const prevX = showcase.left + (i - 1) * step;
-        const prevY = showcase.top - snowCapHeights[i - 1];
-        ctx.quadraticCurveTo(prevX, prevY, (prevX + px) * 0.5, (prevY + py) * 0.5);
+    if (showcase && showcase.top >= topbarSafeY && showcase.top <= viewH - 40) {
+      let maxH = 0;
+      for (let i = 0; i < SNOW_CAP_BINS; i++) {
+        if (snowCapHeights[i] > maxH) maxH = snowCapHeights[i];
+      }
+      if (maxH >= 0.35) {
+        const span = showcase.right - showcase.left;
+        const step = span / (SNOW_CAP_BINS - 1);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(showcase.left, showcase.top + 1);
+        for (let i = 0; i < SNOW_CAP_BINS; i++) {
+          const px = showcase.left + i * step;
+          const py = showcase.top - snowCapHeights[i];
+          if (i === 0) {
+            ctx.lineTo(px, py);
+          } else {
+            const prevX = showcase.left + (i - 1) * step;
+            const prevY = showcase.top - snowCapHeights[i - 1];
+            ctx.quadraticCurveTo(prevX, prevY, (prevX + px) * 0.5, (prevY + py) * 0.5);
+          }
+        }
+        ctx.lineTo(showcase.right, showcase.top + 1);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(232, 245, 255, 0.82)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.65)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.restore();
       }
     }
-    ctx.lineTo(showcase.right, showcase.top + 1);
-    ctx.closePath();
-    ctx.fillStyle = "rgba(232, 245, 255, 0.82)";
-    ctx.fill();
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.65)";
-    ctx.lineWidth = 1;
-    ctx.stroke();
+
+    // 2. Delicate sculpted Arctic frost-snow ledges & tiny crystal icicle glints on all walkable cards
+    if (!snowEnabled) return;
+    ctx.save();
+    for (let s = 0; s < cachedSurfaces.length; s++) {
+      const surf = cachedSurfaces[s];
+      if (surf.isShowcase) continue;
+      if (surf.top < topbarSafeY || surf.top > viewH - 36) continue;
+      const span = surf.right - surf.left;
+      if (span < 120) continue;
+
+      const y = surf.top + 0.5;
+      const seed = (surf.id + 1) * 1.37;
+
+      // Soft undulating snow-frost pillows resting delicately along the walkable top edge
+      const driftGrad = ctx.createLinearGradient(surf.left, y - 4, surf.left, y + 2);
+      driftGrad.addColorStop(0, "rgba(244, 251, 255, 0.86)");
+      driftGrad.addColorStop(1, "rgba(182, 222, 252, 0.34)");
+      ctx.fillStyle = driftGrad;
+
+      // Left corner snow pillow
+      const lLen = Math.min(86, span * 0.20);
+      ctx.beginPath();
+      ctx.moveTo(surf.left + 2, y + 0.5);
+      ctx.quadraticCurveTo(surf.left + lLen * 0.34, y - 4.4, surf.left + lLen * 0.72, y - 2.2);
+      ctx.quadraticCurveTo(surf.left + lLen * 0.92, y - 0.6, surf.left + lLen, y + 0.5);
+      ctx.closePath();
+      ctx.fill();
+
+      // Right corner snow pillow
+      const rLen = Math.min(78, span * 0.18);
+      ctx.beginPath();
+      ctx.moveTo(surf.right - 2, y + 0.5);
+      ctx.quadraticCurveTo(surf.right - rLen * 0.32, y - 4.0, surf.right - rLen * 0.7, y - 2.0);
+      ctx.quadraticCurveTo(surf.right - rLen * 0.9, y - 0.5, surf.right - rLen, y + 0.5);
+      ctx.closePath();
+      ctx.fill();
+
+      // Gentle mid-card snow crest accent (offset subtly per card so each block feels organic)
+      const midFrac = 0.36 + ((surf.id * 0.17) % 0.28);
+      const midX = surf.left + span * midFrac;
+      const midW = Math.min(64, span * 0.14);
+      ctx.beginPath();
+      ctx.moveTo(midX - midW * 0.5, y + 0.5);
+      ctx.quadraticCurveTo(midX - midW * 0.12, y - 3.2, midX + midW * 0.16, y - 2.4);
+      ctx.quadraticCurveTo(midX + midW * 0.38, y - 1.2, midX + midW * 0.5, y + 0.5);
+      ctx.closePath();
+      ctx.fill();
+
+      // Subtle translucent crystal icicle teardrops hanging near the outer corners
+      const icicles = [
+        { x: surf.left + 12, h: 6.5 + (seed % 2.4) },
+        { x: surf.left + 21, h: 4.0 + ((seed * 2) % 1.8) },
+        { x: surf.right - 14, h: 6.0 + ((seed * 3) % 2.2) },
+        { x: surf.right - 23, h: 3.8 + ((seed * 4) % 1.6) }
+      ];
+      ctx.fillStyle = "rgba(188, 232, 255, 0.54)";
+      for (let ic = 0; ic < icicles.length; ic++) {
+        const it = icicles[ic];
+        ctx.beginPath();
+        ctx.moveTo(it.x - 1.7, y + 0.5);
+        ctx.lineTo(it.x + 1.7, y + 0.5);
+        ctx.lineTo(it.x, y + 0.5 + it.h);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
     ctx.restore();
   }
 
@@ -4125,6 +4198,17 @@
     // Playground Dock & Collapsible Mobile Toys Drawer
     const dockEl = document.getElementById("playground-dock");
     const mobileToggleBtn = document.getElementById("btn-mobile-toys-toggle");
+    const railToggleBtn = document.getElementById("btn-rail-collapse");
+
+    if (railToggleBtn && dockEl) {
+      railToggleBtn.addEventListener("click", () => {
+        const collapsed = dockEl.classList.toggle("is-collapsed");
+        railToggleBtn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+        railToggleBtn.innerHTML = collapsed
+          ? '<span aria-hidden="true">‹</span>'
+          : '<span aria-hidden="true">›</span>';
+      });
+    }
 
     function closeMobileDock() {
       if (!dockEl || !mobileToggleBtn) return;

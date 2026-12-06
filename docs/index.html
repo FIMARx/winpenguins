@@ -1168,39 +1168,45 @@
     </div>
   </footer>
 
-  <!-- Interactive Playground Dock (desktop: floating bar; mobile: compact corner Toys toggle above walking penguins!) -->
+  <!-- Interactive Playground Dock (desktop: slim vertical right-margin glass rail above the snow floor; mobile: compact corner Toys toggle!) -->
   <aside class="playground-dock" id="playground-dock" aria-label="Interactive penguin playground controls">
     <button type="button" class="mobile-toys-trigger" id="btn-mobile-toys-toggle" aria-expanded="false" aria-controls="dock-drawer">
       <span class="dock-emoji" aria-hidden="true">🐟</span>
       <span>Toys</span>
     </button>
+    <button type="button" class="dock-rail-toggle" id="btn-rail-collapse" aria-expanded="true" aria-controls="dock-drawer" title="Hide or show playground rail">
+      <span aria-hidden="true">›</span>
+    </button>
     <div class="dock-drawer" id="dock-drawer">
-      <button type="button" class="dock-btn" id="btn-drop-fish" title="Drop a Fish Snack for nearby penguins">
+      <button type="button" class="dock-btn" id="btn-drop-fish" data-tip="Drop Fish (F)" title="Drop a Fish Snack for nearby penguins (F)">
         <span class="dock-emoji" aria-hidden="true">🐟</span>
-        <span>Fish</span>
+        <span class="dock-label">Fish</span>
       </button>
-      <button type="button" class="dock-btn" id="btn-drop-trampoline" title="Drop a bouncy Trampoline">
+      <button type="button" class="dock-btn" id="btn-drop-trampoline" data-tip="Trampoline (T)" title="Drop a bouncy Trampoline (T)">
         <span class="dock-emoji" aria-hidden="true">🟢</span>
-        <span>Trampoline</span>
+        <span class="dock-label">Trampoline</span>
       </button>
-      <button type="button" class="dock-btn" id="btn-spawn-portals" title="Open linked Twin Portals">
+      <button type="button" class="dock-btn" id="btn-spawn-portals" data-tip="Twin Portals (P)" title="Open linked Twin Portals (P)">
         <span class="dock-emoji" aria-hidden="true">🌀</span>
-        <span>Portals</span>
+        <span class="dock-label">Portals</span>
       </button>
-      <button type="button" class="dock-btn" id="btn-add-penguin" title="Parachute another penguin onto the page">
+      <button type="button" class="dock-btn" id="btn-add-penguin" data-tip="Add Penguin" title="Parachute another penguin onto the page">
         <span class="dock-emoji" aria-hidden="true">🐧</span>
-        <span>+Penguin</span>
+        <span class="dock-label">+Penguin</span>
       </button>
-      <button type="button" class="dock-btn is-active" id="btn-toggle-snow" aria-pressed="true" title="Toggle falling snow">
+      <button type="button" class="dock-btn is-active" id="btn-toggle-snow" aria-pressed="true" data-tip="Toggle Snow (S)" title="Toggle falling snow (S)">
         <span class="dock-emoji" aria-hidden="true">❄️</span>
-        <span id="snow-btn-label">Snow</span>
+        <span class="dock-label" id="snow-btn-label">Snow</span>
       </button>
       <button type="button" class="dock-btn dock-btn--mobile-sky" id="btn-sky-dock" data-sky-cycle title="Switch sky atmosphere">
         <span class="dock-emoji" data-sky-icon aria-hidden="true">🌙</span>
-        <span data-sky-label>Night</span>
+        <span class="dock-label" data-sky-label>Night</span>
       </button>
       <span class="dock-divider" aria-hidden="true"></span>
-      <span class="dock-counter" id="colony-counter">11 roaming</span>
+      <span class="dock-counter" id="colony-counter" title="11 penguins roaming" aria-label="11 penguins roaming">
+        <span class="dock-counter__num">11</span>
+        <span class="dock-counter__sub">live</span>
+      </span>
     </div>
   </aside>
 
