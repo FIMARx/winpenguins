@@ -55,13 +55,19 @@
   // Sprite Loader
   // ===========================
   const SPRITE_META = {
-    walker: { src: "./assets/sprites/walker.png", frames: 8, dirs: 2 },
-    climber: { src: "./assets/sprites/climber.png", frames: 8, dirs: 2 },
-    faller: { src: "./assets/sprites/faller.png", frames: 8, dirs: 1 },
-    floater: { src: "./assets/sprites/floater.png", frames: 8, dirs: 1 },
-    tumbler: { src: "./assets/sprites/tumbler.png", frames: 8, dirs: 1 },
-    santaWalker: { src: "./assets/sprites/santa-walker.png", frames: 8, dirs: 2 },
-    santaClimber: { src: "./assets/sprites/santa-climber.png", frames: 8, dirs: 2 }
+    walker: { src: "./assets/sprites/walker.png", frames: 8, dirs: 2, fw: 64, fh: 76 },
+    climber: { src: "./assets/sprites/climber.png", frames: 8, dirs: 2, fw: 64, fh: 64 },
+    faller: { src: "./assets/sprites/faller.png", frames: 8, dirs: 1, fw: 64, fh: 64 },
+    floater: { src: "./assets/sprites/floater.png", frames: 8, dirs: 1, fw: 64, fh: 64 },
+    tumbler: { src: "./assets/sprites/tumbler.png", frames: 8, dirs: 1, fw: 64, fh: 64 },
+    santaWalker: { src: "./assets/sprites/santa-walker.png", frames: 8, dirs: 2, fw: 64, fh: 76 },
+    santaClimber: { src: "./assets/sprites/santa-climber.png", frames: 8, dirs: 2, fw: 64, fh: 64 },
+    sleepyWalker: { src: "./assets/sprites/sleepy-walker.png", frames: 8, dirs: 2, fw: 64, fh: 76 },
+    sleepyClimber: { src: "./assets/sprites/sleepy-climber.png", frames: 8, dirs: 2, fw: 64, fh: 64 },
+    kingWalker: { src: "./assets/sprites/king-walker.png", frames: 8, dirs: 2, fw: 64, fh: 76 },
+    chefWalker: { src: "./assets/sprites/chef-walker.png", frames: 8, dirs: 2, fw: 64, fh: 76 },
+    djWalker: { src: "./assets/sprites/dj-walker.png", frames: 8, dirs: 2, fw: 64, fh: 76 },
+    babyWalker: { src: "./assets/sprites/baby-walker.png", frames: 8, dirs: 2, fw: 64, fh: 76 }
   };
 
   const sprites = {};
@@ -75,7 +81,7 @@
         const img = new Image();
         img.decoding = "async";
         img.onload = () => {
-          sprites[key] = { img, frames: meta.frames, dirs: meta.dirs, fw: 64, fh: 64 };
+          sprites[key] = { img, frames: meta.frames, dirs: meta.dirs, fw: meta.fw, fh: meta.fh };
           loaded++;
           if (loaded === entries.length) {
             spritesReady = true;
@@ -1414,167 +1420,6 @@
     g.stroke();
   }
 
-  function drawAccessory(p, drawX, drawY, size) {
-    const hideHat = p.state === "floater";
-    const dirSign = p.dir === 1 ? 1 : -1;
-    // In walker.png, the black head dome sits slightly back from the protruding orange beak
-    const headX = drawX + size * 0.5 - (hideHat ? 0 : dirSign * size * 0.055);
-    const crownY = drawY + size * 0.145;
-
-    ctx.save();
-    if (p.role === "King" && !hideHat) {
-      // Snug proportional golden crown with 3 points & ruby centerpiece (matching DCompOverlayWindow.cs)
-      const hw = size * 0.135;
-      const bandTop = crownY - size * 0.032;
-      const bandBottom = crownY + size * 0.038;
-      const tipSide = crownY - size * 0.095;
-      const tipMid = crownY - size * 0.125;
-
-      const goldGrad = ctx.createLinearGradient(headX - hw, tipMid, headX + hw, bandBottom);
-      goldGrad.addColorStop(0, "#ffe47a");
-      goldGrad.addColorStop(0.55, "#f7c234");
-      goldGrad.addColorStop(1, "#d99816");
-      ctx.fillStyle = goldGrad;
-      ctx.strokeStyle = "rgba(122, 74, 6, 0.72)";
-      ctx.lineWidth = 0.85;
-      ctx.lineJoin = "round";
-
-      ctx.beginPath();
-      ctx.moveTo(headX - hw, bandBottom);
-      ctx.lineTo(headX - hw * 1.05, tipSide);
-      ctx.lineTo(headX - hw * 0.42, bandTop);
-      ctx.lineTo(headX, tipMid);
-      ctx.lineTo(headX + hw * 0.42, bandTop);
-      ctx.lineTo(headX + hw * 1.05, tipSide);
-      ctx.lineTo(headX + hw, bandBottom);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      // Crimson ruby centerpiece gem
-      ctx.fillStyle = "#f53858";
-      ctx.beginPath();
-      ctx.arc(headX, bandBottom - size * 0.032, Math.max(1.4, size * 0.034), 0, Math.PI * 2);
-      ctx.fill();
-    } else if (p.role === "Chef" && !hideHat) {
-      // Fluffy, snug chef toque sitting cleanly above eyes & beak (no harsh dark outline box)
-      const bandW = size * 0.24;
-      const bandH = size * 0.075;
-      const bandY = crownY - size * 0.032;
-
-      // Soft white cloud puffs behind/above the headband
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath();
-      ctx.arc(headX - size * 0.085, bandY - size * 0.025, size * 0.074, 0, Math.PI * 2);
-      ctx.arc(headX + size * 0.085, bandY - size * 0.025, size * 0.074, 0, Math.PI * 2);
-      ctx.arc(headX, bandY - size * 0.062, size * 0.09, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Clean pearl-gray chef headband
-      ctx.fillStyle = "#d9e4f2";
-      ctx.beginPath();
-      ctx.roundRect(headX - bandW / 2, bandY, bandW, bandH, 1.8);
-      ctx.fill();
-
-      // Delicate bottom seam
-      ctx.fillStyle = "rgba(128, 152, 182, 0.55)";
-      ctx.fillRect(headX - bandW / 2 + 1, bandY + bandH - 1.2, bandW - 2, 1.1);
-    } else if (p.role === "DJ") {
-      // Sleek sunglasses over the eye + snug skull-hugging cyan headset & single side earcup (behind eye!)
-      const eyeX = headX + (hideHat ? 0 : dirSign * size * 0.095);
-      const eyeY = drawY + size * 0.215;
-      const shadesW = size * 0.185;
-      const shadesH = size * 0.072;
-
-      ctx.fillStyle = "rgba(12, 18, 30, 0.95)";
-      ctx.beginPath();
-      ctx.roundRect(eyeX - shadesW / 2, eyeY - shadesH / 2, shadesW, shadesH, 2);
-      ctx.fill();
-
-      // Subtle cyan lens highlight
-      ctx.fillStyle = "rgba(92, 224, 255, 0.52)";
-      ctx.fillRect(eyeX - shadesW * 0.34, eyeY - shadesH * 0.25, shadesW * 0.26, 1.2);
-
-      if (!hideHat) {
-        const earX = headX - dirSign * size * 0.055;
-        const earY = drawY + size * 0.235;
-
-        // Snug headband hugging the top of the black skull
-        ctx.strokeStyle = "#2edbff";
-        ctx.lineWidth = 2.0;
-        ctx.lineCap = "round";
-        ctx.beginPath();
-        ctx.moveTo(earX, earY - size * 0.04);
-        ctx.quadraticCurveTo(headX - dirSign * size * 0.02, crownY - size * 0.045, headX + dirSign * size * 0.065, crownY + size * 0.01);
-        ctx.stroke();
-
-        // Side earcup positioned cleanly on the side of the head (never over the beak!)
-        ctx.fillStyle = "#16263d";
-        ctx.beginPath();
-        ctx.ellipse(earX, earY, size * 0.072, size * 0.088, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = "#2edbff";
-        ctx.beginPath();
-        ctx.ellipse(earX, earY, size * 0.056, size * 0.07, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = "#ff46a6";
-        ctx.beginPath();
-        ctx.ellipse(earX, earY, size * 0.029, size * 0.038, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (p.role === "Sleepy" && !hideHat) {
-      // Full, plump cozy nightcap with fluffy white cuff, curved drooping cone & pom-pom
-      const frontX = headX + dirSign * size * 0.135;
-      const backX = headX - dirSign * size * 0.135;
-      const brimY = crownY + size * 0.032;
-      const capTipX = headX - dirSign * size * 0.22;
-      const capTipY = crownY - size * 0.02;
-
-      // Plump nightcap body (two non-intersecting smooth curves!)
-      const capGrad = ctx.createLinearGradient(headX, crownY - size * 0.16, capTipX, brimY);
-      capGrad.addColorStop(0, "#6e8cff");
-      capGrad.addColorStop(1, "#3f57c8");
-      ctx.fillStyle = capGrad;
-      ctx.beginPath();
-      ctx.moveTo(frontX, brimY);
-      ctx.quadraticCurveTo(headX + dirSign * size * 0.04, crownY - size * 0.17, headX - dirSign * size * 0.06, crownY - size * 0.155);
-      ctx.quadraticCurveTo(headX - dirSign * size * 0.18, crownY - size * 0.135, capTipX, capTipY);
-      ctx.quadraticCurveTo(headX - dirSign * size * 0.14, crownY - size * 0.055, backX, brimY);
-      ctx.closePath();
-      ctx.fill();
-
-      // Soft white fuzzy nightcap cuff sitting cleanly on the skull
-      ctx.fillStyle = "#eef4ff";
-      ctx.beginPath();
-      ctx.roundRect(headX - size * 0.145, brimY - size * 0.045, size * 0.29, size * 0.068, 3);
-      ctx.fill();
-
-      // Fluffy cream pom-pom attached snugly at the drooping tip
-      ctx.fillStyle = "#fff6e5";
-      ctx.beginPath();
-      ctx.arc(capTipX, capTipY + size * 0.01, Math.max(2.6, size * 0.062), 0, Math.PI * 2);
-      ctx.fill();
-    } else if (p.role === "Baby") {
-      // Cozy coral/cyan neck scarf with trailing tail behind neck
-      const neckY = drawY + size * 0.455;
-      ctx.fillStyle = "#48dce8";
-      ctx.beginPath();
-      ctx.roundRect(headX - size * 0.145, neckY, size * 0.29, size * 0.078, 2);
-      ctx.fill();
-
-      ctx.strokeStyle = "#48dce8";
-      ctx.lineWidth = Math.max(1.8, size * 0.065);
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      ctx.moveTo(headX - dirSign * size * 0.12, neckY + size * 0.04);
-      ctx.lineTo(headX - dirSign * size * 0.21, neckY + size * 0.145);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
   function drawEmote(p, cx, topY) {
     if (!p.emote || p.emoteTimer <= 0) return;
     const alpha = Math.min(1, p.emoteTimer * 1.8);
@@ -1731,6 +1576,27 @@
     ctx.restore();
   }
 
+  const ROLE_WALKER_SHEET = {
+    Santa: "santaWalker",
+    Sleepy: "sleepyWalker",
+    King: "kingWalker",
+    Chef: "chefWalker",
+    DJ: "djWalker",
+    Baby: "babyWalker"
+  };
+
+  function getSheetKeyForPenguin(p) {
+    if (p.state === "floater") return "floater";
+    if (p.state === "faller") return "faller";
+    if (p.state === "thrown" || p.state === "grabbed") return "tumbler";
+    if (p.state === "climber") {
+      if (p.role === "Santa") return "santaClimber";
+      if (p.role === "Sleepy") return "sleepyClimber";
+      return "climber";
+    }
+    return ROLE_WALKER_SHEET[p.role] || "walker";
+  }
+
   function renderColony() {
     ctx.clearRect(0, 0, viewW, viewH);
 
@@ -1742,27 +1608,23 @@
       drawFish(fishes[i]);
     }
 
-    // Draw penguins
+    // Draw penguins using authentic frame-locked SmoothHD pixel-art sprite sheets
     if (spritesReady) {
       const spriteAlpha = Math.max(0.2, Math.min(1, simSettings.opacity / 100));
       ctx.imageSmoothingEnabled = simSettings.themeStyle !== "Classic";
       for (let i = 0; i < penguins.length; i++) {
         const p = penguins[i];
-        let sheetKey = "walker";
-        if (p.state === "floater") sheetKey = "floater";
-        else if (p.state === "faller") sheetKey = "faller";
-        else if (p.state === "thrown" || p.state === "grabbed") sheetKey = "tumbler";
-        else if (p.state === "climber") sheetKey = p.role === "Santa" ? "santaClimber" : "climber";
-        else sheetKey = p.role === "Santa" ? "santaWalker" : "walker";
-
+        const sheetKey = getSheetKeyForPenguin(p);
         const sheet = sprites[sheetKey] || sprites.walker;
         if (!sheet) continue;
 
         const frameIdx = Math.floor(p.frame) % sheet.frames;
         const dirRow = sheet.dirs > 1 ? (p.dir === 1 ? 1 : 0) : 0;
-        const size = p.size;
-        const drawX = Math.round(p.x - size * 0.5);
-        const drawY = Math.round(p.y - size + p.hopOffset + 3);
+        const drawW = p.size;
+        const drawH = Math.round(p.size * (sheet.fh / sheet.fw));
+        const drawX = Math.round(p.x - drawW * 0.5);
+        const drawY = Math.round(p.y - drawH + p.hopOffset + 3);
+        const topAnchorY = Math.round(p.y - p.size + p.hopOffset);
 
         ctx.save();
         ctx.globalAlpha = spriteAlpha;
@@ -1771,7 +1633,7 @@
         if (p.state === "walker" || p.state === "nap") {
           ctx.fillStyle = "rgba(3, 8, 20, 0.36)";
           ctx.beginPath();
-          ctx.ellipse(p.x, p.y + 1, size * 0.28, 3.2, 0, 0, Math.PI * 2);
+          ctx.ellipse(p.x, p.y + 1, p.size * 0.28, 3.2, 0, 0, Math.PI * 2);
           ctx.fill();
         }
 
@@ -1783,17 +1645,13 @@
           sheet.fh,
           drawX,
           drawY,
-          size,
-          size
+          drawW,
+          drawH
         );
-
-        if (p.state === "walker" || p.state === "nap" || p.state === "floater") {
-          drawAccessory(p, drawX, drawY, size);
-        }
         ctx.restore();
 
-        drawEmote(p, p.x, drawY);
-        drawNameplate(p, p.x, drawY);
+        drawEmote(p, p.x, topAnchorY);
+        drawNameplate(p, p.x, topAnchorY);
       }
       ctx.imageSmoothingEnabled = true;
     }

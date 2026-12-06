@@ -529,9 +529,11 @@
         previewCtx.imageSmoothingEnabled = sim.getSettings().themeStyle !== "Classic";
         previewCtx.fillStyle = "rgba(0, 0, 0, 0.35)";
         previewCtx.beginPath();
-        previewCtx.ellipse(42, 70, 18, 4, 0, 0, Math.PI * 2);
+        previewCtx.ellipse(42, 74, 18, 4, 0, 0, Math.PI * 2);
         previewCtx.fill();
-        previewCtx.drawImage(walker.img, fi * walker.fw, 1 * walker.fh, walker.fw, walker.fh, 10, 8, 64, 64);
+        const drawW = 58;
+        const drawH = Math.round(drawW * (walker.fh / walker.fw));
+        previewCtx.drawImage(walker.img, fi * walker.fw, 1 * walker.fh, walker.fw, walker.fh, Math.round((84 - drawW) / 2), 76 - drawH, drawW, drawH);
       }
     }
     requestAnimationFrame(tickThemePreview);
