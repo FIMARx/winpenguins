@@ -2,8 +2,9 @@
   "use strict";
 
   const REDUCED_MOTION = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const IS_INITIAL_MOBILE = window.innerWidth <= 768;
   const MAX_PENGUINS = 32;
-  const INITIAL_PENGUINS = REDUCED_MOTION ? 6 : 11;
+  const INITIAL_PENGUINS = REDUCED_MOTION ? 5 : (IS_INITIAL_MOBILE ? 5 : 11);
 
   const NAMES = [
     "Mochi", "Pebble", "Kipper", "Bloop", "Pippin", "Waffles", "Nori", "Miso",
@@ -106,35 +107,49 @@
 
   let viewW = window.innerWidth;
   let viewH = window.innerHeight;
+  let isCompactViewport = viewW <= 768;
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
+  let sceneryDirty = true;
+  let lastSceneryDrawMs = 0;
+  let surfacesDirty = true;
+  let lastSurfaceScanMs = 0;
 
   function resizeCanvases() {
     viewW = window.innerWidth;
     viewH = window.innerHeight;
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    isCompactViewport = viewW <= 768;
+    const rawDpr = window.devicePixelRatio || 1;
+    const bgDpr = isCompactViewport ? 1 : Math.min(rawDpr, 1.5);
+    const colDpr = isCompactViewport ? Math.min(rawDpr, 1.25) : Math.min(rawDpr, 2);
+    dpr = colDpr;
 
-    [snowCanvas, sceneryCanvas, colonyCanvas].forEach((c) => {
-      if (!c) return;
-      c.width = Math.round(viewW * dpr);
-      c.height = Math.round(viewH * dpr);
+    [
+      [snowCanvas, snowCtx, bgDpr],
+      [sceneryCanvas, sceneryCtx, bgDpr],
+      [colonyCanvas, ctx, colDpr]
+    ].forEach(([c, g, scale]) => {
+      if (!c || !g) return;
+      c.width = Math.round(viewW * scale);
+      c.height = Math.round(viewH * scale);
       c.style.width = `${viewW}px`;
       c.style.height = `${viewH}px`;
+      g.setTransform(scale, 0, 0, scale, 0, 0);
     });
 
-    snowCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (sceneryCtx) sceneryCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    sceneryDirty = true;
+    surfacesDirty = true;
   }
 
   resizeCanvases();
   window.addEventListener("resize", resizeCanvases, { passive: true });
+  window.addEventListener("scroll", () => { surfacesDirty = true; }, { passive: true });
 
   // ===========================
   // Snow Engine
   // ===========================
   let snowEnabled = true;
   const flakes = [];
-  const FLAKE_COUNT = REDUCED_MOTION ? 40 : 105;
+  const FLAKE_COUNT = REDUCED_MOTION ? 28 : (IS_INITIAL_MOBILE ? 30 : 90);
 
   function createFlake(randomY) {
     const depth = 0.35 + Math.random() * 0.95;
@@ -160,7 +175,17 @@
   const surfaceElements = Array.from(document.querySelectorAll("[data-penguin-surface='true']"));
   let cachedSurfaces = [];
 
-  function refreshSurfaces() {
+  function refreshSurfaces(force = false) {
+    if (!force && (!surfacesDirty || (simSettings && !simSettings.walkOnCards))) {
+      return;
+    }
+    const now = performance.now();
+    if (!force && now - lastSurfaceScanMs < 110) {
+      return;
+    }
+    lastSurfaceScanMs = now;
+    surfacesDirty = false;
+
     const list = [];
     for (let i = 0; i < surfaceElements.length; i++) {
       const el = surfaceElements[i];
@@ -184,12 +209,153 @@
   }
 
   // ===========================
+  // Live Simulation Settings
+  // ===========================
+  const DEFAULT_SETTINGS = {
+    penguinCount: INITIAL_PENGUINS,
+    speedScale: 1.0,
+    opacity: 100,
+    santaPercent: 20,
+    crewPercent: 45,
+    enabledCrew: { Baby: true, King: true, Chef: true, DJ: true, Sleepy: true },
+    enablePersonalities: true,
+    showHoverNames: true,
+    enableIdlePauses: true,
+    interactiveMouse: true,
+    avoidCursor: false,
+    enableSnow: true,
+    enableScenery: true,
+    danceToMusic: false,
+    actionSounds: false,
+    spriteScale: 1.0,
+    walkOnCards: !IS_INITIAL_MOBILE,
+    themeStyle: "SmoothHD",
+    paused: false
+  };
+
+  function cloneSettings(src) {
+    return { ...src, enabledCrew: { ...src.enabledCrew } };
+  }
+
+  let simSettings = cloneSettings(DEFAULT_SETTINGS);
+  const listeners = new Set();
+
+  function notifyChange() {
+    listeners.forEach((fn) => {
+      try { fn(); } catch { /* ignore */ }
+    });
+  }
+
+  let audioCtx = null;
+  function playChirp(freq = 640, endFreq = 920, dur = 0.085) {
+    if (!simSettings.actionSounds) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "triangle";
+      const now = audioCtx.currentTime;
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(endFreq, now + dur);
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + dur);
+    } catch {
+      // Audio blocked or unsupported
+    }
+  }
+
+  // ===========================
   // Colony Simulation
   // ===========================
   let nextNameIndex = 0;
   const penguins = [];
   const fishes = [];
+  const trampolines = [];
   const particles = [];
+
+  function pickRoleFromSettings() {
+    if (Math.random() * 100 < simSettings.santaPercent) {
+      return "Santa";
+    }
+    const activeCrew = Object.entries(simSettings.enabledCrew)
+      .filter(([, enabled]) => enabled)
+      .map(([role]) => role);
+    if (activeCrew.length > 0 && Math.random() * 100 < simSettings.crewPercent) {
+      return activeCrew[Math.floor(Math.random() * activeCrew.length)];
+    }
+    return "Normal";
+  }
+
+  function computePenguinSize(role) {
+    const roleScale = role === "Baby" ? 0.78 : 1.0;
+    return Math.round(46 * roleScale * simSettings.spriteScale);
+  }
+
+  function describeMood(mood) {
+    if (mood >= 32) return "Adoring";
+    if (mood >= 10) return "Happy";
+    if (mood > -15) return "Content";
+    return "Grumpy";
+  }
+
+  function rebalanceColonyRoles() {
+    const enabledSet = new Set(
+      Object.entries(simSettings.enabledCrew)
+        .filter(([, on]) => on)
+        .map(([role]) => role)
+    );
+    const activeCrewList = Array.from(enabledSet);
+    const total = penguins.length;
+    if (total === 0) return;
+
+    const targetSanta = Math.round((simSettings.santaPercent / 100) * total);
+    const nonSanta = total - targetSanta;
+    const targetCrew = activeCrewList.length > 0 ? Math.round((simSettings.crewPercent / 100) * nonSanta) : 0;
+
+    for (let i = 0; i < total; i++) {
+      const p = penguins[i];
+      if (p.rolePinned) {
+        p.size = computePenguinSize(p.role);
+        continue;
+      }
+      if (i < targetSanta) {
+        p.role = "Santa";
+      } else if (i < targetSanta + targetCrew && activeCrewList.length > 0) {
+        p.role = activeCrewList[(i - targetSanta) % activeCrewList.length];
+      } else {
+        p.role = "Normal";
+      }
+      p.scale = p.role === "Baby" ? 0.78 : 1.0;
+      p.size = computePenguinSize(p.role);
+    }
+  }
+
+  function syncPenguinCount(targetCount) {
+    const clamped = Math.max(1, Math.min(MAX_PENGUINS, Math.round(targetCount)));
+    simSettings.penguinCount = clamped;
+    while (penguins.length < clamped) {
+      const p = createPenguin({
+        x: 70 + Math.random() * Math.max(100, viewW - 140),
+        y: 64 + Math.random() * 40,
+        initialState: "floater"
+      });
+      penguins.push(p);
+    }
+    while (penguins.length > clamped) {
+      const removed = penguins.pop();
+      if (removed === pointer.draggedPenguin) pointer.draggedPenguin = null;
+      if (removed === pointer.hoveredPenguin) pointer.hoveredPenguin = null;
+    }
+    updateCounter();
+    notifyChange();
+  }
 
   const pointer = {
     x: -999,
@@ -224,17 +390,21 @@
     const temperament = opts.temperament && TEMPERAMENTS[opts.temperament]
       ? opts.temperament
       : TEMP_KEYS[Math.floor(Math.random() * TEMP_KEYS.length)];
-    const role = opts.role || ROLES[Math.floor(Math.random() * ROLES.length)];
+    const role = opts.role || pickRoleFromSettings();
     const scale = role === "Baby" ? 0.78 : 1.0;
-    const size = Math.round(46 * scale);
+    const size = computePenguinSize(role);
     const x = typeof opts.x === "number" ? opts.x : 40 + Math.random() * Math.max(100, viewW - 80);
     const y = typeof opts.y === "number" ? opts.y : -size - Math.random() * 140;
 
     const speedBase = role === "Baby" ? 56 : (temperament === "Chill" ? 36 : 48);
+    const defaultName = pickUniqueName();
 
     return {
       id: Math.random().toString(36).slice(2),
-      name: pickUniqueName(),
+      name: defaultName,
+      defaultName,
+      hasCustomName: false,
+      rolePinned: false,
       temperament,
       role,
       scale,
@@ -252,13 +422,14 @@
       pauseTimer: 0,
       holdTime: 0,
       mood: temperament === "Grumpy" ? -12 : (temperament === "Cuddly" ? 28 : 14),
-      emote: opts.initialEmote || null, // heart | angry | curious | sparkle | zzz | exclaim
+      emote: opts.initialEmote || null, // heart | angry | curious | sparkle | zzz | exclaim | note
       emoteTimer: opts.initialEmote ? 1.8 : 0,
       hoverAlpha: opts.highlightName ? 1 : 0,
       highlightTimer: opts.highlightName ? 3.2 : 0,
       hopOffset: 0,
       hopVy: 0,
       petCooldown: 0,
+      dancePhase: Math.random() * Math.PI * 2,
       baseSpeed: speedBase + Math.random() * 14
     };
   }
@@ -293,8 +464,10 @@
   }
 
   function spawnInitialColony() {
-    refreshSurfaces();
-    const previewSurface = cachedSurfaces.find((s) => s.top > 120 && s.top < viewH - 120) || null;
+    refreshSurfaces(true);
+    const previewSurface = simSettings.walkOnCards
+      ? (cachedSurfaces.find((s) => s.top > 120 && s.top < viewH - 120) || null)
+      : null;
     const guaranteedRoles = ["Chef", "King", "DJ", "Santa", "Sleepy", "Baby"];
     for (let i = 0; i < INITIAL_PENGUINS; i++) {
       let x = 60 + ((viewW - 120) * ((i + 0.5) / INITIAL_PENGUINS)) + (-20 + Math.random() * 40);
@@ -340,6 +513,94 @@
       bobPhase: Math.random() * Math.PI * 2,
       life: 18
     });
+    playChirp(520, 740, 0.07);
+  }
+
+  function dropTrampoline(x, y) {
+    if (trampolines.length >= 3) trampolines.shift();
+    trampolines.push({
+      x: typeof x === "number" ? x : 160 + Math.random() * Math.max(120, viewW - 320),
+      y: typeof y === "number" ? y : Math.max(120, viewH * 0.45),
+      vy: 0,
+      landed: false,
+      surfaceId: null,
+      compress: 0,
+      life: 32
+    });
+    playChirp(320, 580, 0.09);
+  }
+
+  function clearToys() {
+    fishes.length = 0;
+    trampolines.length = 0;
+  }
+
+  function scatterAll() {
+    for (let i = 0; i < penguins.length; i++) {
+      const p = penguins[i];
+      p.state = "thrown";
+      p.surfaceId = null;
+      p.vx = (-260 + Math.random() * 520);
+      p.vy = -260 - Math.random() * 200;
+      p.stateTimer = 0;
+      if (simSettings.enablePersonalities && p.temperament === "ThrillSeeker") {
+        showEmote(p, "sparkle", 1.7);
+      }
+    }
+    playChirp(420, 880, 0.11);
+  }
+
+  function stepTrampolines(dt) {
+    const floorY = getFloorY();
+    for (let i = trampolines.length - 1; i >= 0; i--) {
+      const t = trampolines[i];
+      t.life -= dt;
+      if (t.compress > 0) t.compress = Math.max(0, t.compress - dt * 5.5);
+      if (t.life <= 0) {
+        trampolines.splice(i, 1);
+        continue;
+      }
+
+      if (t.landed) {
+        if (t.surfaceId === -1) {
+          t.y = floorY;
+        } else {
+          const surf = findSurfaceById(t.surfaceId);
+          if (simSettings.walkOnCards && surf && t.x >= surf.left + 20 && t.x <= surf.right - 20) {
+            t.y = surf.top;
+          } else {
+            t.landed = false;
+            t.surfaceId = null;
+          }
+        }
+        continue;
+      }
+
+      const prevY = t.y;
+      t.vy = Math.min(540, t.vy + 760 * dt);
+      t.y += t.vy * dt;
+
+      let hit = false;
+      if (simSettings.walkOnCards) {
+        for (let s = 0; s < cachedSurfaces.length; s++) {
+          const surf = cachedSurfaces[s];
+          if (t.x >= surf.left + 24 && t.x <= surf.right - 24 && prevY <= surf.top + 8 && t.y >= surf.top) {
+            t.y = surf.top;
+            t.vy = 0;
+            t.landed = true;
+            t.surfaceId = surf.id;
+            hit = true;
+            break;
+          }
+        }
+      }
+      if (!hit && t.y >= floorY) {
+        t.y = floorY;
+        t.vy = 0;
+        t.landed = true;
+        t.surfaceId = -1;
+      }
+    }
   }
 
   function summonTemperamentPenguin(tempKey, anchorEl) {
@@ -362,7 +623,9 @@
       highlightName: true
     });
     penguins.push(p);
+    simSettings.penguinCount = penguins.length;
     updateCounter();
+    notifyChange();
   }
 
   // ===========================
@@ -449,13 +712,26 @@
       }
 
       // Hover nameplate fade
-      const wantsLabel = pointer.hoveredPenguin === p || pointer.draggedPenguin === p || p.highlightTimer > 0;
+      const wantsLabel = simSettings.showHoverNames &&
+        (pointer.hoveredPenguin === p || pointer.draggedPenguin === p || p.highlightTimer > 0);
       const targetAlpha = wantsLabel ? 1 : 0;
       p.hoverAlpha += (targetAlpha - p.hoverAlpha) * Math.min(1, dt * 10);
 
       // Gentle mood drift back to baseline
       const restMood = p.temperament === "Grumpy" ? -8 : (p.temperament === "Cuddly" ? 24 : 12);
       p.mood += (restMood - p.mood) * dt * 0.05;
+
+      // Dance to Music rhythmic hop & floating note emotes
+      if (simSettings.danceToMusic && (p.state === "walker" || p.state === "nap")) {
+        p.dancePhase += dt * (p.role === "DJ" ? 11.5 : 8.5);
+        if (p.state === "nap") p.state = "walker";
+        if (p.hopOffset === 0 && Math.sin(p.dancePhase) > 0.92) {
+          p.hopVy = p.role === "DJ" ? -165 : -125;
+          if (p.emoteTimer <= 0 && Math.random() < 0.35) {
+            showEmote(p, "note", 1.35);
+          }
+        }
+      }
 
       // Grabbed state
       if (p.state === "grabbed") {
@@ -506,9 +782,9 @@
           }
         }
 
-        // Land on card surface (skip if grabbed near top)
+        // Land on card surface (skip if walkOnCards is off)
         let landed = false;
-        if (p.vy >= 0) {
+        if (p.vy >= 0 && simSettings.walkOnCards) {
           for (let s = 0; s < cachedSurfaces.length; s++) {
             const surf = cachedSurfaces[s];
             if (p.x >= surf.left && p.x <= surf.right && prevY <= surf.top + 8 && p.y >= surf.top) {
@@ -520,7 +796,7 @@
               p.dir = p.vx >= 0 ? 1 : 0;
               p.vx = (p.dir === 1 ? 1 : -1) * p.baseSpeed;
               landed = true;
-              if (p.temperament === "Dramatic") {
+              if (simSettings.enablePersonalities && p.temperament === "Dramatic") {
                 p.hopVy = -140;
                 showEmote(p, "sparkle", 1.2);
               }
@@ -590,7 +866,7 @@
       if (p.surfaceId === -1) {
         p.y = floorY;
       } else {
-        const surf = findSurfaceById(p.surfaceId);
+        const surf = simSettings.walkOnCards ? findSurfaceById(p.surfaceId) : null;
         if (!surf) {
           p.state = "floater";
           p.surfaceId = null;
@@ -600,6 +876,27 @@
         minX = surf.left;
         maxX = surf.right;
       }
+
+      // Trampoline bounce check!
+      let bounced = false;
+      for (let tIdx = 0; tIdx < trampolines.length; tIdx++) {
+        const tr = trampolines[tIdx];
+        if (!tr.landed) continue;
+        if (Math.abs(tr.y - p.y) <= 18 && Math.abs(tr.x - p.x) < 28) {
+          tr.compress = 1;
+          p.state = "thrown";
+          p.surfaceId = null;
+          p.vy = -420 - Math.random() * 110;
+          p.vx = (p.dir === 1 ? 1 : -1) * (110 + Math.random() * 90);
+          p.mood = Math.min(50, p.mood + 14);
+          showEmote(p, "sparkle", 1.6);
+          spawnSparkles(tr.x, tr.y - 10, "#4ce8a2", 6);
+          playChirp(260, 720, 0.12);
+          bounced = true;
+          break;
+        }
+      }
+      if (bounced) continue;
 
       // Fish snack seeking (same vertical band!)
       let targetFish = null;
@@ -615,10 +912,10 @@
         }
       }
 
-      let moveSpeed = p.baseSpeed;
+      let moveSpeed = p.baseSpeed * simSettings.speedScale * (simSettings.danceToMusic && p.role === "DJ" ? 1.25 : 1.0);
       if (targetFish) {
         p.dir = targetFish.x >= p.x ? 1 : 0;
-        moveSpeed = p.baseSpeed * 1.65;
+        moveSpeed *= 1.65;
         if (bestFishDist < 20) {
           const idx = fishes.indexOf(targetFish);
           if (idx >= 0) fishes.splice(idx, 1);
@@ -626,6 +923,7 @@
           p.hopVy = -180;
           showEmote(p, "heart", 2.0);
           spawnSparkles(p.x, p.y - p.size * 0.6, "#ffbc52", 8);
+          playChirp(580, 960, 0.08);
         }
       } else if (pointer.active && pointer.draggedPenguin === null) {
         const dx = pointer.x - p.x;
@@ -633,16 +931,25 @@
         const dist = Math.hypot(dx, dy);
         const pointerSpeed = Math.hypot(pointer.vx, pointer.vy);
 
-        // Shy startles from fast cursor
-        if (p.temperament === "Shy" && dist < 85 && pointerSpeed > 420 && p.petCooldown <= 0) {
+        // Global Avoid Cursor mode (King ignores avoidance, just like in the app!)
+        if (simSettings.avoidCursor && p.role !== "King" && dist < 110) {
           p.dir = dx >= 0 ? 0 : 1;
-          moveSpeed = p.baseSpeed * 1.9;
-          p.petCooldown = 1.4;
-          showEmote(p, "exclaim", 1.1);
-        } else if (p.temperament === "Curious" && dist > 38 && dist < 155 && Math.abs(dy) < 55 && pointerSpeed < 120) {
-          p.dir = dx >= 0 ? 1 : 0;
-          if (p.emoteTimer <= 0 && Math.random() < 0.03) {
-            showEmote(p, "curious", 1.3);
+          moveSpeed *= 1.85;
+          if (p.emoteTimer <= 0 && dist < 72) {
+            showEmote(p, "exclaim", 0.9);
+          }
+        } else if (simSettings.enablePersonalities) {
+          // Shy startles from fast cursor
+          if (p.temperament === "Shy" && dist < 85 && pointerSpeed > 420 && p.petCooldown <= 0) {
+            p.dir = dx >= 0 ? 0 : 1;
+            moveSpeed *= 1.9;
+            p.petCooldown = 1.4;
+            showEmote(p, "exclaim", 1.1);
+          } else if (p.temperament === "Curious" && dist > 38 && dist < 155 && Math.abs(dy) < 55 && pointerSpeed < 120) {
+            p.dir = dx >= 0 ? 1 : 0;
+            if (p.emoteTimer <= 0 && Math.random() < 0.03) {
+              showEmote(p, "curious", 1.3);
+            }
           }
         }
       }
@@ -652,7 +959,7 @@
       p.frame = (p.frame + dt * (8.5 * (moveSpeed / 48))) % 8;
 
       // Occasional climb onto a nearby visible card from the floor
-      if (p.surfaceId === -1 && p.stateTimer > 4.5 && !targetFish && Math.random() < 0.004) {
+      if (simSettings.walkOnCards && p.surfaceId === -1 && p.stateTimer > 4.5 && !targetFish && Math.random() < 0.004) {
         for (let s = 0; s < cachedSurfaces.length; s++) {
           const surf = cachedSurfaces[s];
           if (surf.bottom > floorY - 170 && surf.top > 90) {
@@ -701,7 +1008,7 @@
 
       // Occasional cozy pause / nap
       const napChance = (p.role === "Sleepy" || p.temperament === "Chill") ? 0.0028 : 0.001;
-      if (!targetFish && p.stateTimer > 5 && Math.random() < napChance) {
+      if (simSettings.enableIdlePauses && !simSettings.danceToMusic && !targetFish && p.stateTimer > 5 && Math.random() < napChance) {
         p.state = "nap";
         p.pauseTimer = 2.4 + Math.random() * 2.8;
         p.frame = 0;
@@ -747,10 +1054,16 @@
       if (f.x < -12) f.x = viewW + 10;
       if (f.x > viewW + 12) f.x = -10;
 
-      snowCtx.beginPath();
-      snowCtx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-      snowCtx.fillStyle = `rgba(232, 245, 255, ${f.alpha.toFixed(2)})`;
-      snowCtx.fill();
+      if (isCompactViewport) {
+        const s = Math.max(1.5, Math.min(3.2, f.r * 1.15));
+        snowCtx.fillStyle = `rgba(232, 245, 255, ${f.alpha.toFixed(2)})`;
+        snowCtx.fillRect(f.x - s * 0.5, f.y - s * 0.5, s, s);
+      } else {
+        snowCtx.beginPath();
+        snowCtx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        snowCtx.fillStyle = `rgba(232, 245, 255, ${f.alpha.toFixed(2)})`;
+        snowCtx.fill();
+      }
     }
   }
 
@@ -1023,6 +1336,7 @@
     if (!sceneryCtx) return;
     const g = sceneryCtx;
     g.clearRect(0, 0, viewW, viewH);
+    if (!simSettings.enableScenery) return;
 
     const floorY = getFloorY();
     const wideDesktop = viewW >= 1180;
@@ -1284,6 +1598,10 @@
       ctx.fillStyle = "#a8c7ff";
       ctx.font = "700 11px 'Plus Jakarta Sans', sans-serif";
       ctx.fillText("zZz", cx + 6, y);
+    } else if (p.emote === "note") {
+      ctx.fillStyle = "#5eead4";
+      ctx.font = "700 15px 'Segoe UI', sans-serif";
+      ctx.fillText("♪", cx, y);
     }
     ctx.restore();
   }
@@ -1360,16 +1678,59 @@
     ctx.restore();
   }
 
+  function drawTrampoline(t) {
+    const dip = t.compress * 4;
+    const y = t.y;
+    ctx.save();
+    // Legs
+    ctx.strokeStyle = "#2b425c";
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(t.x - 19, y - 10);
+    ctx.lineTo(t.x - 22, y + 1);
+    ctx.moveTo(t.x + 19, y - 10);
+    ctx.lineTo(t.x + 22, y + 1);
+    ctx.stroke();
+
+    // Springy green pad
+    ctx.fillStyle = "#3ad69c";
+    ctx.strokeStyle = "#16684b";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(t.x - 24, y - 11);
+    ctx.quadraticCurveTo(t.x, y - 11 + dip * 1.4, t.x + 24, y - 11);
+    ctx.lineTo(t.x + 22, y - 5);
+    ctx.quadraticCurveTo(t.x, y - 5 + dip, t.x - 22, y - 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Top sheen
+    ctx.strokeStyle = "rgba(218, 255, 240, 0.72)";
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(t.x - 18, y - 9.5);
+    ctx.quadraticCurveTo(t.x, y - 9.5 + dip, t.x + 18, y - 9.5);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function renderColony() {
     ctx.clearRect(0, 0, viewW, viewH);
 
-    // Draw fishes
+    // Draw trampolines & fishes
+    for (let i = 0; i < trampolines.length; i++) {
+      drawTrampoline(trampolines[i]);
+    }
     for (let i = 0; i < fishes.length; i++) {
       drawFish(fishes[i]);
     }
 
     // Draw penguins
     if (spritesReady) {
+      const spriteAlpha = Math.max(0.2, Math.min(1, simSettings.opacity / 100));
+      ctx.imageSmoothingEnabled = simSettings.themeStyle !== "Classic";
       for (let i = 0; i < penguins.length; i++) {
         const p = penguins[i];
         let sheetKey = "walker";
@@ -1387,6 +1748,9 @@
         const size = p.size;
         const drawX = Math.round(p.x - size * 0.5);
         const drawY = Math.round(p.y - size + p.hopOffset + 3);
+
+        ctx.save();
+        ctx.globalAlpha = spriteAlpha;
 
         // Ground contact shadow when standing
         if (p.state === "walker" || p.state === "nap") {
@@ -1411,10 +1775,12 @@
         if (p.state === "walker" || p.state === "nap" || p.state === "floater") {
           drawAccessory(p, drawX, drawY, size);
         }
+        ctx.restore();
 
         drawEmote(p, p.x, drawY);
         drawNameplate(p, p.x, drawY);
       }
+      ctx.imageSmoothingEnabled = true;
     }
 
     // Draw sparkle particles
@@ -1435,7 +1801,7 @@
   // ===========================
   function isInteractiveTarget(target) {
     if (!target || typeof target.closest !== "function") return false;
-    return Boolean(target.closest("a, button, input, textarea, select, summary, [role='button'], [role='tab']"));
+    return Boolean(target.closest("a, button, input, textarea, select, label, summary, [role='button'], [role='tab'], .fluent-options"));
   }
 
   function hitTestPenguin(x, y) {
@@ -1470,14 +1836,14 @@
     }
 
     const overUi = isInteractiveTarget(e.target);
-    const hit = overUi ? null : hitTestPenguin(nx, ny);
+    const hit = (!simSettings.interactiveMouse || overUi) ? null : hitTestPenguin(nx, ny);
     pointer.hoveredPenguin = hit;
 
     if (hit) {
       document.body.style.cursor = "grab";
       const speed = Math.hypot(pointer.vx, pointer.vy);
       // Gentle cursor petting when moving softly across a penguin
-      if (speed > 25 && speed < 520 && hit.petCooldown <= 0) {
+      if (simSettings.enablePersonalities && speed > 25 && speed < 520 && hit.petCooldown <= 0) {
         pointer.petAccum += speed * 0.016;
         if (pointer.petAccum > 28) {
           pointer.petAccum = 0;
@@ -1487,11 +1853,13 @@
             hit.dir = nx >= hit.x ? 0 : 1;
             hit.hopVy = -110;
             showEmote(hit, "angry", 1.7);
+            playChirp(260, 190, 0.09);
           } else {
             hit.mood = Math.min(50, hit.mood + 12);
             hit.hopVy = -95;
             showEmote(hit, hit.temperament === "Cuddly" ? "heart" : "sparkle", 1.6);
             spawnSparkles(hit.x, hit.y - hit.size * 0.65, hit.temperament === "Cuddly" ? "#ff689b" : "#ffd866", 5);
+            playChirp(620, 920, 0.075);
           }
         }
       }
@@ -1504,9 +1872,26 @@
   }, { passive: true });
 
   window.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || isInteractiveTarget(e.target)) return;
+    if (!simSettings.interactiveMouse || e.button !== 0 || isInteractiveTarget(e.target)) return;
     const hit = hitTestPenguin(e.clientX, e.clientY);
     if (!hit) return;
+
+    // On touch screens, give tapped penguins an instant playful hop without blocking vertical page scrolling!
+    if (e.pointerType === "touch") {
+      hit.hopVy = -165;
+      hit.highlightTimer = 2.6;
+      if (simSettings.enablePersonalities && hit.temperament === "Grumpy") {
+        hit.mood = Math.max(-45, hit.mood - 8);
+        showEmote(hit, "angry", 1.5);
+        playChirp(250, 180, 0.09);
+      } else {
+        hit.mood = Math.min(50, hit.mood + 10);
+        showEmote(hit, hit.temperament === "Cuddly" ? "heart" : "sparkle", 1.5);
+        spawnSparkles(hit.x, hit.y - hit.size * 0.6, "#74d3ff", 5);
+        playChirp(580, 880, 0.08);
+      }
+      return;
+    }
 
     pointer.down = true;
     pointer.downX = e.clientX;
@@ -1535,13 +1920,15 @@
       p.state = "faller";
       p.vy = -170;
       p.vx = (p.dir === 1 ? 1 : -1) * p.baseSpeed;
-      if (p.temperament === "Grumpy") {
+      if (simSettings.enablePersonalities && p.temperament === "Grumpy") {
         p.mood = Math.max(-45, p.mood - 8);
         showEmote(p, "angry", 1.5);
+        playChirp(250, 180, 0.09);
       } else {
         p.mood = Math.min(50, p.mood + 10);
         showEmote(p, p.temperament === "Cuddly" ? "heart" : "sparkle", 1.5);
         spawnSparkles(p.x, p.y - p.size * 0.6, "#74d3ff", 5);
+        playChirp(580, 880, 0.08);
       }
     } else {
       // Throw with pointer velocity
@@ -1574,14 +1961,26 @@
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
     lastTs = now;
 
-    const nowSec = now / 1000;
-    refreshSurfaces();
-    renderSnow(dt, nowSec);
-    renderScenery(nowSec);
-    stepFishes(dt);
-    stepPenguins(dt);
-    stepParticles(dt);
-    renderColony();
+    if (!document.hidden) {
+      const nowSec = now / 1000;
+      refreshSurfaces(false);
+
+      // Mobile draws static scenery once per resize/toggle; desktop twinkles gently at ~8 FPS
+      if (sceneryDirty || (!isCompactViewport && !simSettings.paused && now - lastSceneryDrawMs >= 125)) {
+        renderScenery(nowSec);
+        sceneryDirty = false;
+        lastSceneryDrawMs = now;
+      }
+
+      if (!simSettings.paused) {
+        renderSnow(dt, nowSec);
+        stepFishes(dt);
+        stepTrampolines(dt);
+        stepPenguins(dt);
+        stepParticles(dt);
+        renderColony();
+      }
+    }
 
     requestAnimationFrame(tick);
   }
@@ -1614,22 +2013,30 @@
       });
     }
 
-    // Showcase screenshot tabs
+    // Showcase preview tabs (Desktop Overlay screenshot vs Live Interactive Fluent Options UI)
     const tabBtns = document.querySelectorAll(".win-tab");
     const desktopImg = document.getElementById("showcase-img-desktop");
-    const optionsImg = document.getElementById("showcase-img-options");
+    const optionsPanel = document.getElementById("fluent-options-panel");
+    const showcaseBody = document.querySelector(".showcase-window__body");
+    const showcaseFooter = document.getElementById("showcase-footer-hint");
     tabBtns.forEach((btn) => {
       btn.addEventListener("click", () => {
         const mode = btn.getAttribute("data-preview");
+        const isOptions = mode === "options";
         tabBtns.forEach((b) => {
           const active = b === btn;
           b.classList.toggle("is-active", active);
           b.setAttribute("aria-selected", active ? "true" : "false");
         });
-        if (desktopImg && optionsImg) {
-          desktopImg.classList.toggle("is-visible", mode === "desktop");
-          optionsImg.classList.toggle("is-visible", mode === "options");
+        if (desktopImg) desktopImg.classList.toggle("is-visible", !isOptions);
+        if (optionsPanel) optionsPanel.classList.toggle("is-visible", isOptions);
+        if (showcaseBody) showcaseBody.classList.toggle("is-options-mode", isOptions);
+        if (showcaseFooter) {
+          showcaseFooter.textContent = isOptions
+            ? "Live Interactive Demo — tweak any slider, preset, or Colony Roster entry to control the penguins roaming this page!"
+            : "Look up — penguins on this page land right on this window bar. Try petting, clicking, or dragging one!";
         }
+        if (isOptions) notifyChange();
       });
     });
 
@@ -1671,26 +2078,178 @@
           highlightName: true
         });
         penguins.push(p);
+        simSettings.penguinCount = penguins.length;
         updateCounter();
+        notifyChange();
       });
     }
 
     const toggleSnowBtn = document.getElementById("btn-toggle-snow");
     const snowLabel = document.getElementById("snow-btn-label");
+    function syncDockSnowButton() {
+      if (!toggleSnowBtn) return;
+      toggleSnowBtn.classList.toggle("is-active", snowEnabled);
+      toggleSnowBtn.setAttribute("aria-pressed", snowEnabled ? "true" : "false");
+      if (snowLabel) {
+        snowLabel.textContent = snowEnabled ? "Snow" : "Snow Off";
+      }
+    }
     if (toggleSnowBtn) {
       toggleSnowBtn.addEventListener("click", () => {
-        snowEnabled = !snowEnabled;
-        toggleSnowBtn.classList.toggle("is-active", snowEnabled);
-        toggleSnowBtn.setAttribute("aria-pressed", snowEnabled ? "true" : "false");
-        if (snowLabel) {
-          snowLabel.textContent = snowEnabled ? "Snow" : "Snow Off";
-        }
-        if (!snowEnabled) {
-          snowCtx.clearRect(0, 0, viewW, viewH);
-        }
+        applySettings({ enableSnow: !simSettings.enableSnow });
       });
     }
+    listeners.add(syncDockSnowButton);
   }
+
+  function applySettings(patch, opts = {}) {
+    if (!patch) return;
+    const prev = cloneSettings(simSettings);
+    if (patch.enabledCrew) {
+      simSettings.enabledCrew = { ...simSettings.enabledCrew, ...patch.enabledCrew };
+    }
+    Object.keys(patch).forEach((k) => {
+      if (k !== "enabledCrew" && k in simSettings) {
+        simSettings[k] = patch[k];
+      }
+    });
+
+    snowEnabled = Boolean(simSettings.enableSnow);
+    if (!snowEnabled) {
+      snowCtx.clearRect(0, 0, viewW, viewH);
+    }
+
+    if (simSettings.penguinCount !== penguins.length) {
+      syncPenguinCount(simSettings.penguinCount);
+    }
+
+    const rolesChanged =
+      prev.santaPercent !== simSettings.santaPercent ||
+      prev.crewPercent !== simSettings.crewPercent ||
+      JSON.stringify(prev.enabledCrew) !== JSON.stringify(simSettings.enabledCrew);
+
+    if (rolesChanged || opts.rebalanceRoles) {
+      rebalanceColonyRoles();
+    }
+
+    if (prev.spriteScale !== simSettings.spriteScale) {
+      for (let i = 0; i < penguins.length; i++) {
+        penguins[i].size = computePenguinSize(penguins[i].role);
+      }
+    }
+
+    if (prev.enableScenery !== simSettings.enableScenery) {
+      sceneryDirty = true;
+    }
+
+    if (prev.walkOnCards !== simSettings.walkOnCards) {
+      surfacesDirty = true;
+    }
+
+    if (!simSettings.walkOnCards) {
+      for (let i = 0; i < penguins.length; i++) {
+        if (penguins[i].surfaceId !== -1 && penguins[i].surfaceId !== null) {
+          penguins[i].surfaceId = null;
+          penguins[i].state = "floater";
+        }
+      }
+    }
+
+    notifyChange();
+  }
+
+  // Expose live simulation bridge for the interactive Fluent Options UI
+  window.WinPenguinsSim = {
+    MAX_PENGUINS,
+    TEMPERAMENTS,
+    getDefaults: () => cloneSettings(DEFAULT_SETTINGS),
+    getSettings: () => cloneSettings(simSettings),
+    applySettings,
+    resetDefaults: () => {
+      for (let i = 0; i < penguins.length; i++) penguins[i].rolePinned = false;
+      applySettings(cloneSettings(DEFAULT_SETTINGS), { rebalanceRoles: true });
+    },
+    dropFish: () => dropFish(),
+    dropTrampoline: () => dropTrampoline(),
+    clearToys,
+    scatterAll,
+    getSprites: () => sprites,
+    getPenguins: () =>
+      penguins.map((p) => ({
+        id: p.id,
+        name: p.name,
+        defaultName: p.defaultName,
+        hasCustomName: p.hasCustomName,
+        role: p.role,
+        temperament: p.temperament,
+        temperamentLabel: TEMPERAMENTS[p.temperament]?.label || p.temperament,
+        mood: p.mood,
+        moodLabel: describeMood(p.mood)
+      })),
+    focusPenguin: (id) => {
+      const p = penguins.find((x) => x.id === id);
+      if (!p) return;
+      p.highlightTimer = 3.2;
+      p.hopVy = -110;
+      showEmote(p, p.temperament === "Grumpy" ? "angry" : "sparkle", 1.3);
+    },
+    renamePenguin: (id, rawName) => {
+      const p = penguins.find((x) => x.id === id);
+      if (!p) return;
+      const clean = String(rawName || "").replace(/\s+/g, " ").trim().slice(0, 28);
+      if (!clean) {
+        p.name = p.defaultName;
+        p.hasCustomName = false;
+      } else {
+        p.name = clean;
+        p.hasCustomName = clean !== p.defaultName;
+      }
+      p.highlightTimer = 3.4;
+      showEmote(p, "sparkle", 1.4);
+      notifyChange();
+    },
+    setPenguinRole: (id, role) => {
+      const p = penguins.find((x) => x.id === id);
+      if (!p) return;
+      p.role = role;
+      p.rolePinned = true;
+      p.scale = role === "Baby" ? 0.78 : 1.0;
+      p.size = computePenguinSize(role);
+      p.highlightTimer = 2.6;
+      p.hopVy = -110;
+      showEmote(p, "sparkle", 1.3);
+      notifyChange();
+    },
+    setPenguinTemperament: (id, temperament) => {
+      const p = penguins.find((x) => x.id === id);
+      if (!p || !TEMPERAMENTS[temperament]) return;
+      p.temperament = temperament;
+      p.mood = temperament === "Grumpy" ? -16 : (temperament === "Cuddly" ? 30 : 14);
+      p.highlightTimer = 2.8;
+      showEmote(p, temperament === "Grumpy" ? "angry" : (temperament === "Cuddly" ? "heart" : "sparkle"), 1.5);
+      notifyChange();
+    },
+    randomizePenguin: (id) => {
+      const p = penguins.find((x) => x.id === id);
+      if (!p) return;
+      const newTemp = TEMP_KEYS[Math.floor(Math.random() * TEMP_KEYS.length)];
+      const newRole = ROLES[Math.floor(Math.random() * ROLES.length)];
+      p.temperament = newTemp;
+      p.role = newRole;
+      p.rolePinned = true;
+      p.scale = newRole === "Baby" ? 0.78 : 1.0;
+      p.size = computePenguinSize(newRole);
+      p.mood = newTemp === "Grumpy" ? -14 : (newTemp === "Cuddly" ? 28 : 14);
+      p.highlightTimer = 2.8;
+      p.hopVy = -130;
+      showEmote(p, "sparkle", 1.5);
+      notifyChange();
+    },
+    subscribe: (fn) => {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    }
+  };
 
   // Optional non-blocking GitHub Release version sync (falls back cleanly to v2.3.0)
   function syncLatestReleaseTag() {

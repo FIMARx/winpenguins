@@ -148,18 +148,436 @@
               width="1280"
               height="720"
             >
-            <img
-              id="showcase-img-options"
-              src="./screenshots/options-ui.png"
-              alt="WinPenguins Windows 11 Fluent Options dialog with dark mode, Mood Presets, and Colony Roster"
-              class="showcase-img"
-              width="920"
-              height="700"
-              loading="lazy"
-            >
+
+            <!-- Live Interactive Windows 11 Fluent Options UI -->
+            <div id="fluent-options-panel" class="fluent-options" role="region" aria-label="Interactive WinPenguins Fluent Options">
+              <div class="fo-shell">
+                <!-- Left Navigation Sidebar -->
+                <aside class="fo-sidebar" aria-label="Options categories">
+                  <div class="fo-brand">
+                    <img src="./assets/sprites/icon.png" alt="" width="28" height="28">
+                    <div>
+                      <div class="fo-brand__name">WinPenguins</div>
+                      <div class="fo-brand__sub" id="fo-version-sub">v2.3.0 · Windows 11</div>
+                    </div>
+                  </div>
+
+                  <nav class="fo-nav" role="tablist" aria-label="Options pages">
+                    <button type="button" class="fo-nav-btn is-active" role="tab" aria-selected="true" data-fo-page="0">
+                      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10" cy="7" r="3.5"/><path d="M5.5 16.5c0-2.6 2-4.5 4.5-4.5s4.5 1.9 4.5 4.5"/></svg>
+                      <span>Penguins &amp; Motion</span>
+                    </button>
+                    <button type="button" class="fo-nav-btn" role="tab" aria-selected="false" data-fo-page="1">
+                      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="6.5" r="2.3"/><circle cx="13.5" cy="7.5" r="2"/><path d="M3.2 15.5c.3-2.2 1.8-3.5 3.8-3.5s3.5 1.3 3.8 3.5"/><path d="M11.5 15.5c.2-1.6 1.2-2.6 2.6-2.6 1.4 0 2.4 1 2.6 2.6"/></svg>
+                      <span>Colony Roster</span>
+                    </button>
+                    <button type="button" class="fo-nav-btn" role="tab" aria-selected="false" data-fo-page="2">
+                      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4.5 3.5 15 10l-4.6 1.2L8.7 16 4.5 3.5Z"/></svg>
+                      <span>Mouse, Toys &amp; Snow</span>
+                    </button>
+                    <button type="button" class="fo-nav-btn" role="tab" aria-selected="false" data-fo-page="3">
+                      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 8h3l4-3.2v10.4L7 12H4V8Z"/><path d="M14 7.2a4 4 0 0 1 0 5.6"/></svg>
+                      <span>Audio &amp; Ambient</span>
+                    </button>
+                    <button type="button" class="fo-nav-btn" role="tab" aria-selected="false" data-fo-page="4">
+                      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="14" height="9.5" rx="1.5"/><path d="M7.5 16.5h5M10 13.5v3"/></svg>
+                      <span>Display &amp; Monitors</span>
+                    </button>
+                    <button type="button" class="fo-nav-btn" role="tab" aria-selected="false" data-fo-page="5">
+                      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><circle cx="7.5" cy="8.5" r="1" fill="currentColor"/><circle cx="10.5" cy="6.8" r="1" fill="currentColor"/><circle cx="13" cy="9.2" r="1" fill="currentColor"/></svg>
+                      <span>Themes &amp; Hotkeys</span>
+                    </button>
+                  </nav>
+
+                  <p class="fo-sidebar__note">
+                    Changes preview live on this page. Click Cancel anytime to revert.
+                  </p>
+                </aside>
+
+                <!-- Right Scrollable Settings Content -->
+                <div class="fo-content" id="fo-content">
+                  <!-- Page 0: Penguins & Motion -->
+                  <div class="fo-page is-active" data-fo-panel="0">
+                    <div class="fo-page-head">
+                      <h3>Penguins &amp; Motion</h3>
+                      <p>Control colony population, movement pace, appearance, and playful physics.</p>
+                    </div>
+
+                    <div class="fo-section-lbl">Mood Presets</div>
+                    <div class="fo-card">
+                      <div class="fo-chip-strip">
+                        <button type="button" class="fo-btn" data-fo-preset="chill">Chill Study</button>
+                        <button type="button" class="fo-btn" data-fo-preset="winter">Winter Wonderland</button>
+                        <button type="button" class="fo-btn" data-fo-preset="party">Party Mode</button>
+                        <button type="button" class="fo-btn" data-fo-preset="minimal">Minimal Taskbar</button>
+                      </div>
+                    </div>
+
+                    <div class="fo-section-lbl">Colony</div>
+                    <div class="fo-card">
+                      <div class="fo-slider-row">
+                        <div class="fo-row-top">
+                          <div>
+                            <div class="fo-row-title">Penguin count</div>
+                            <div class="fo-row-desc">Active penguins roaming windows and the snow floor</div>
+                          </div>
+                          <span class="fo-val" id="fo-val-count">11</span>
+                        </div>
+                        <input type="range" class="fo-slider" id="fo-count" min="1" max="32" step="1" value="11" aria-label="Penguin count">
+                      </div>
+                      <div class="fo-divider"></div>
+
+                      <div class="fo-slider-row">
+                        <div class="fo-row-top">
+                          <div>
+                            <div class="fo-row-title">Walk &amp; action speed</div>
+                            <div class="fo-row-desc">Adjust simulation pacing across frames</div>
+                          </div>
+                          <span class="fo-val" id="fo-val-speed">1.0x</span>
+                        </div>
+                        <input type="range" class="fo-slider" id="fo-speed" min="0.4" max="2.0" step="0.1" value="1.0" aria-label="Walk and action speed">
+                      </div>
+                      <div class="fo-divider"></div>
+
+                      <div class="fo-slider-row">
+                        <div class="fo-row-top">
+                          <div>
+                            <div class="fo-row-title">Sprite opacity</div>
+                            <div class="fo-row-desc">Blend translucency across your open content</div>
+                          </div>
+                          <span class="fo-val" id="fo-val-opacity">100%</span>
+                        </div>
+                        <input type="range" class="fo-slider" id="fo-opacity" min="25" max="100" step="5" value="100" aria-label="Sprite opacity">
+                      </div>
+                      <div class="fo-divider"></div>
+
+                      <div class="fo-slider-row">
+                        <div class="fo-row-top">
+                          <div>
+                            <div class="fo-row-title">Santa penguins</div>
+                            <div class="fo-row-desc">Percentage of festive Santa walkers &amp; climbers</div>
+                          </div>
+                          <span class="fo-val" id="fo-val-santa">20%</span>
+                        </div>
+                        <input type="range" class="fo-slider" id="fo-santa" min="0" max="100" step="5" value="20" aria-label="Santa penguins percentage">
+                      </div>
+                      <div class="fo-divider"></div>
+
+                      <div class="fo-slider-row">
+                        <div class="fo-row-top">
+                          <div>
+                            <div class="fo-row-title">Special crew mix</div>
+                            <div class="fo-row-desc">Share of non-Santa penguins spawning with unique roles</div>
+                          </div>
+                          <span class="fo-val" id="fo-val-crew">45%</span>
+                        </div>
+                        <input type="range" class="fo-slider" id="fo-crew" min="0" max="100" step="5" value="45" aria-label="Special crew mix percentage">
+                      </div>
+                      <div class="fo-divider"></div>
+
+                      <div class="fo-stack-row">
+                        <div class="fo-row-title">Enabled crew roles</div>
+                        <div class="fo-row-desc">Toggle individual hats and behaviors in your colony</div>
+                        <div class="fo-chip-strip">
+                          <button type="button" class="fo-chip is-checked" data-fo-crew="Baby" aria-pressed="true">Baby Pingu</button>
+                          <button type="button" class="fo-chip is-checked" data-fo-crew="King" aria-pressed="true">King</button>
+                          <button type="button" class="fo-chip is-checked" data-fo-crew="Chef" aria-pressed="true">Chef</button>
+                          <button type="button" class="fo-chip is-checked" data-fo-crew="DJ" aria-pressed="true">Party DJ</button>
+                          <button type="button" class="fo-chip is-checked" data-fo-crew="Sleepy" aria-pressed="true">Sleepyhead</button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="fo-section-lbl">Personalities &amp; Physics</div>
+                    <div class="fo-card">
+                      <label class="fo-toggle-row">
+                        <div>
+                          <div class="fo-row-title">Unique penguin personalities</div>
+                          <div class="fo-row-desc">Individual temperaments for petting, grabs, and cursor reactions</div>
+                        </div>
+                        <input type="checkbox" class="fo-switch" id="fo-personalities" checked>
+                      </label>
+                      <div class="fo-divider"></div>
+                      <label class="fo-toggle-row">
+                        <div>
+                          <div class="fo-row-title">Show hover name tags</div>
+                          <div class="fo-row-desc">Softly fade in each penguin&rsquo;s name, temperament, and live mood dot</div>
+                        </div>
+                        <input type="checkbox" class="fo-switch" id="fo-hover-names" checked>
+                      </label>
+                      <div class="fo-divider"></div>
+                      <label class="fo-toggle-row">
+                        <div>
+                          <div class="fo-row-title">Idle pauses &amp; cozy naps</div>
+                          <div class="fo-row-desc">Let Chill &amp; Sleepy penguins pause for short Zzz rests</div>
+                        </div>
+                        <input type="checkbox" class="fo-switch" id="fo-idle-pauses" checked>
+                      </label>
+                    </div>
+                  </div>
+
+                  <!-- Page 1: Colony Roster -->
+                  <div class="fo-page" data-fo-panel="1">
+                    <div class="fo-page-head">
+                      <h3>Colony Roster</h3>
+                      <p>Browse live penguins walking on this page, inspect moods, rename favorites, or change roles.</p>
+                    </div>
+
+                    <div class="fo-section-lbl" id="fo-roster-summary">Active Colony</div>
+                    <div class="fo-card fo-card--tight">
+                      <div class="fo-roster-list" id="fo-roster-list" role="listbox" aria-label="Active penguins"></div>
+                    </div>
+
+                    <div class="fo-section-lbl">Customize Selected Penguin</div>
+                    <div class="fo-card">
+                      <div class="fo-stack-row">
+                        <div class="fo-row-title">Custom name</div>
+                        <div class="fo-row-desc">Updates this penguin&rsquo;s hover nameplate live on the page (max 28 chars)</div>
+                        <div class="fo-inline-input">
+                          <input type="text" class="fo-input" id="fo-roster-name" maxlength="28" placeholder="Enter custom name..." aria-label="Selected penguin name">
+                          <button type="button" class="fo-btn" id="fo-roster-save">Save Name</button>
+                          <button type="button" class="fo-btn" id="fo-roster-reset">Reset</button>
+                        </div>
+                      </div>
+                      <div class="fo-divider"></div>
+
+                      <div class="fo-control-row">
+                        <div>
+                          <div class="fo-row-title">Crew role</div>
+                          <div class="fo-row-desc">Switch accessory &amp; role live</div>
+                        </div>
+                        <select class="fo-select" id="fo-roster-role" aria-label="Selected penguin role">
+                          <option value="Normal">Normal (Classic)</option>
+                          <option value="Baby">Baby Pingu</option>
+                          <option value="King">King Penguin</option>
+                          <option value="Chef">Chef Penguin</option>
+                          <option value="DJ">Party DJ</option>
+                          <option value="Sleepy">Sleepyhead</option>
+                          <option value="Santa">Santa Penguin</option>
+                        </select>
+                      </div>
+                      <div class="fo-divider"></div>
+
+                      <div class="fo-control-row">
+                        <div>
+                          <div class="fo-row-title">Personality temperament</div>
+                          <div class="fo-row-desc">Controls petting, grab, and throw reactions</div>
+                        </div>
+                        <select class="fo-select" id="fo-roster-temp" aria-label="Selected penguin temperament">
+                          <option value="Cuddly">Cuddly</option>
+                          <option value="Grumpy">Grumpy</option>
+                          <option value="Shy">Shy</option>
+                          <option value="ThrillSeeker">Thrill-Seeker</option>
+                          <option value="Chill">Chill</option>
+                          <option value="Curious">Curious</option>
+                          <option value="Dramatic">Dramatic</option>
+                          <option value="Mischievous">Mischievous</option>
+                        </select>
+                      </div>
+                      <div class="fo-divider"></div>
+
+                      <div class="fo-chip-strip">
+                        <button type="button" class="fo-btn" id="fo-roster-randomize">Randomize Character</button>
+                        <button type="button" class="fo-btn" id="fo-roster-refresh">Refresh Roster</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Page 2: Mouse, Toys & Snow -->
+                  <div class="fo-page" data-fo-panel="2">
+                    <div class="fo-page-head">
+                      <h3>Mouse, Toys &amp; Snow</h3>
+                      <p>Direct pointer interactions, interactive desktop toys, and ambient winter weather.</p>
+                    </div>
+
+                    <div class="fo-section-lbl">Quick Toybox</div>
+                    <div class="fo-card">
+                      <div class="fo-chip-strip">
+                        <button type="button" class="fo-btn" id="fo-toy-fish">Drop Fish</button>
+                        <button type="button" class="fo-btn" id="fo-toy-trampoline">Trampoline</button>
+                        <button type="button" class="fo-btn" id="fo-toy-clear">Clear Toys</button>
+                        <button type="button" class="fo-btn" id="fo-toy-scatter">Scatter All</button>
+                      </div>
+                    </div>
+
+                    <div class="fo-section-lbl">Cursor &amp; Desktop Atmosphere</div>
+                    <div class="fo-card">
+                      <label class="fo-toggle-row">
+                        <div>
+                          <div class="fo-row-title">Interactive mouse</div>
+                          <div class="fo-row-desc">Pet, click to hop, or grab and toss penguins across the page</div>
+                        </div>
+                        <input type="checkbox" class="fo-switch" id="fo-interactive-mouse" checked>
+                      </label>
+                      <div class="fo-divider"></div>
+                      <label class="fo-toggle-row">
+                        <div>
+                          <div class="fo-row-title">Avoid mouse cursor</div>
+                          <div class="fo-row-desc">Walkers scatter away whenever your pointer gets close (Kings stay fearless!)</div>
+                        </div>
+                        <input type="checkbox" class="fo-switch" id="fo-avoid-cursor">
+                      </label>
+                      <div class="fo-divider"></div>
+                      <label class="fo-toggle-row">
+                        <div>
+                          <div class="fo-row-title">Let it snow</div>
+                          <div class="fo-row-desc">Gentle drifting snowfall reacting softly to cursor breeze</div>
+                        </div>
+                        <input type="checkbox" class="fo-switch" id="fo-snow" checked>
+                      </label>
+                      <div class="fo-divider"></div>
+                      <label class="fo-toggle-row">
+                        <div>
+                          <div class="fo-row-title">Winter ground scenery</div>
+                          <div class="fo-row-desc">Show snow-capped pine trees, glowing igloo, lanterns &amp; snowman</div>
+                        </div>
+                        <input type="checkbox" class="fo-switch" id="fo-scenery" checked>
+                      </label>
+                    </div>
+                  </div>
+
+                  <!-- Page 3: Audio & Ambient -->
+                  <div class="fo-page" data-fo-panel="3">
+                    <div class="fo-page-head">
+                      <h3>Audio &amp; Ambient</h3>
+                      <p>Configure music-reactive dancing, playful chirps, and smart Windows auto-pause rules.</p>
+                    </div>
+
+                    <div class="fo-section-lbl">Music &amp; Sound Effects</div>
+                    <div class="fo-card">
+                      <label class="fo-toggle-row">
+                        <div>
+                          <div class="fo-row-title">Dance to playing music</div>
+                          <div class="fo-row-desc">Live demo: penguins hop in rhythm with floating ♪ notes (uses WASAPI on Windows)</div>
+                        </div>
+                        <input type="checkbox" class="fo-switch" id="fo-dance">
+                      </label>
+                      <div class="fo-divider"></div>
+                      <label class="fo-toggle-row">
+                        <div>
+                          <div class="fo-row-title">Play grab, bounce &amp; chirp sounds</div>
+                          <div class="fo-row-desc">Play subtle synthesized chirps when clicking, bouncing, or feeding penguins</div>
+                        </div>
+                        <input type="checkbox" class="fo-switch" id="fo-sounds">
+                      </label>
+                    </div>
+
+                    <div class="fo-section-lbl">Smart Auto-Pause (Windows Desktop App)</div>
+                    <div class="fo-card">
+                      <label class="fo-toggle-row">
+                        <div>
+                          <div class="fo-row-title">Hide during fullscreen games &amp; apps</div>
+                          <div class="fo-row-desc">Zero GPU overhead when a fullscreen game or video starts</div>
+                        </div>
+                        <input type="checkbox" class="fo-switch" checked>
+                      </label>
+                      <div class="fo-divider"></div>
+                      <label class="fo-toggle-row">
+                        <div>
+                          <div class="fo-row-title">Pause during Focus Assist &amp; screen recording</div>
+                          <div class="fo-row-desc">Automatically pauses for OBS, Streamlabs, Presentation Mode &amp; Battery Saver</div>
+                        </div>
+                        <input type="checkbox" class="fo-switch" checked>
+                      </label>
+                    </div>
+                  </div>
+
+                  <!-- Page 4: Display & Monitors -->
+                  <div class="fo-page" data-fo-panel="4">
+                    <div class="fo-page-head">
+                      <h3>Display &amp; Monitors</h3>
+                      <p>Scale penguin sprites, toggle window-ledge walking, and switch Fluent UI theme.</p>
+                    </div>
+
+                    <div class="fo-section-lbl">Scale &amp; Surface Behavior</div>
+                    <div class="fo-card">
+                      <div class="fo-control-row">
+                        <div>
+                          <div class="fo-row-title">Penguin sprite scale</div>
+                          <div class="fo-row-desc">Live-scales every penguin roaming on this page</div>
+                        </div>
+                        <select class="fo-select" id="fo-scale" aria-label="Penguin sprite scale">
+                          <option value="0.75">0.75x (Compact)</option>
+                          <option value="1" selected>1.0x (Standard)</option>
+                          <option value="1.25">1.25x (Cozy)</option>
+                          <option value="1.5">1.5x (Large)</option>
+                        </select>
+                      </div>
+                      <div class="fo-divider"></div>
+                      <label class="fo-toggle-row">
+                        <div>
+                          <div class="fo-row-title">Walk above page cards</div>
+                          <div class="fo-row-desc">Mirrors &ldquo;Walk Above Windows&rdquo; — turn off to keep penguins on the bottom snow floor</div>
+                        </div>
+                        <input type="checkbox" class="fo-switch" id="fo-walk-cards" checked>
+                      </label>
+                      <div class="fo-divider"></div>
+                      <div class="fo-control-row">
+                        <div>
+                          <div class="fo-row-title">Options dialog theme</div>
+                          <div class="fo-row-desc">Preview Windows 11 Auto Dark / Light Fluent styling</div>
+                        </div>
+                        <select class="fo-select" id="fo-ui-theme" aria-label="Options dialog theme">
+                          <option value="dark" selected>Dark (Windows 11)</option>
+                          <option value="light">Light (Windows 11)</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Page 5: Themes & Hotkeys -->
+                  <div class="fo-page" data-fo-panel="5">
+                    <div class="fo-page-head">
+                      <h3>Themes &amp; Hotkeys</h3>
+                      <p>Switch between SmoothHD and Classic pixel rendering, preview sprites, or pause simulation.</p>
+                    </div>
+
+                    <div class="fo-section-lbl">Sprite Theme</div>
+                    <div class="fo-card">
+                      <div class="fo-theme-row">
+                        <div class="fo-theme-controls">
+                          <div class="fo-row-title">Active sprite pack</div>
+                          <div class="fo-row-desc">Built-in SmoothHD (EPX 2&times;) or crisp Classic pixel rendering; desktop app also imports animated GIF &amp; Aseprite packs</div>
+                          <select class="fo-select" id="fo-theme-style" aria-label="Sprite pack">
+                            <option value="SmoothHD" selected>SmoothHD (Built-in EPX 2x)</option>
+                            <option value="Classic">Classic (Crisp Pixel)</option>
+                          </select>
+                        </div>
+                        <div class="fo-preview-box">
+                          <canvas id="fo-sprite-preview" width="84" height="84" aria-label="Animated penguin sprite preview"></canvas>
+                          <span id="fo-preview-caption">SmoothHD</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="fo-section-lbl">Global Pause Hotkey</div>
+                    <div class="fo-card">
+                      <label class="fo-toggle-row">
+                        <div>
+                          <div class="fo-row-title">Pause colony simulation</div>
+                          <div class="fo-row-desc">Freeze or resume snowfall and penguins (<code>Ctrl+Alt+P</code> in the Windows app)</div>
+                        </div>
+                        <input type="checkbox" class="fo-switch" id="fo-paused">
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Authentic Windows 11 Options Footer -->
+              <div class="fo-footer">
+                <button type="button" class="fo-btn" id="fo-reset-defaults">Reset Defaults</button>
+                <span class="fo-toast" id="fo-toast" aria-live="polite"></span>
+                <div class="fo-footer__right">
+                  <button type="button" class="fo-btn fo-btn--primary" id="fo-ok">OK</button>
+                  <button type="button" class="fo-btn" id="fo-cancel">Cancel</button>
+                  <button type="button" class="fo-btn" id="fo-apply">Apply</button>
+                </div>
+              </div>
+            </div>
           </div>
           <div class="showcase-window__footer">
-            <span>Look up — penguins on this page land right on this window bar. Try petting, clicking, or dragging one!</span>
+            <span id="showcase-footer-hint">Look up — penguins on this page land right on this window bar. Try petting, clicking, or dragging one!</span>
           </div>
         </div>
       </div>
@@ -344,29 +762,29 @@
                   </thead>
                   <tbody>
                     <tr>
-                      <td><strong>Drawing</strong></td>
-                      <td><code>GetDC</code> + <code>BitBlt</code> on <code>SysListView32</code></td>
-                      <td>Per-monitor Direct2D + DirectComposition GPU layers</td>
+                      <td data-label="Subsystem"><strong>Drawing</strong></td>
+                      <td data-label="Legacy (2000–2013)"><code>GetDC</code> + <code>BitBlt</code> on <code>SysListView32</code></td>
+                      <td data-label="Modern (.NET 10)">Per-monitor Direct2D + DirectComposition GPU layers</td>
                     </tr>
                     <tr>
-                      <td><strong>Input</strong></td>
-                      <td>Global <code>Winmon.dll</code> <code>SetWindowsHookEx</code></td>
-                      <td>Zero-hook dynamic <code>WS_EX_TRANSPARENT</code> hit-testing</td>
+                      <td data-label="Subsystem"><strong>Input</strong></td>
+                      <td data-label="Legacy (2000–2013)">Global <code>Winmon.dll</code> <code>SetWindowsHookEx</code></td>
+                      <td data-label="Modern (.NET 10)">Zero-hook dynamic <code>WS_EX_TRANSPARENT</code> hit-testing</td>
                     </tr>
                     <tr>
-                      <td><strong>Windows</strong></td>
-                      <td>Raw <code>GetWindowRect</code> (included invisible shadows)</td>
-                      <td><code>DWMWA_CLOAKED</code> + <code>DWMWA_EXTENDED_FRAME_BOUNDS</code></td>
+                      <td data-label="Subsystem"><strong>Windows</strong></td>
+                      <td data-label="Legacy (2000–2013)">Raw <code>GetWindowRect</code> (included invisible shadows)</td>
+                      <td data-label="Modern (.NET 10)"><code>DWMWA_CLOAKED</code> + <code>DWMWA_EXTENDED_FRAME_BOUNDS</code></td>
                     </tr>
                     <tr>
-                      <td><strong>Displays</strong></td>
-                      <td>Fixed 1&times; scale &amp; low-res Win32 timers</td>
-                      <td><code>PerMonitorV2</code> mixed-DPI &amp; 60/120/240&nbsp;Hz pacer</td>
+                      <td data-label="Subsystem"><strong>Displays</strong></td>
+                      <td data-label="Legacy (2000–2013)">Fixed 1&times; scale &amp; low-res Win32 timers</td>
+                      <td data-label="Modern (.NET 10)"><code>PerMonitorV2</code> mixed-DPI &amp; 60/120/240&nbsp;Hz pacer</td>
                     </tr>
                     <tr>
-                      <td><strong>Colony</strong></td>
-                      <td>Identical looping walkers</td>
-                      <td>100 unique characters, moods, toys, Crew roles &amp; <code>colony.json</code></td>
+                      <td data-label="Subsystem"><strong>Colony</strong></td>
+                      <td data-label="Legacy (2000–2013)">Identical looping walkers</td>
+                      <td data-label="Modern (.NET 10)">100 unique characters, moods, toys, Crew roles &amp; <code>colony.json</code></td>
                     </tr>
                   </tbody>
                 </table>
@@ -471,5 +889,6 @@
   </aside>
 
   <script src="./penguins-engine.js"></script>
+  <script src="./options-preview.js"></script>
 </body>
 </html>
