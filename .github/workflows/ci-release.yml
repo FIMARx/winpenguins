@@ -71,6 +71,33 @@ jobs:
           [System.IO.File]::WriteAllText((Join-Path $PWD 'publish\SHA256SUMS.txt'), "$hash  WinPenguins.exe`n")
           Add-Content -Path $env:GITHUB_OUTPUT -Value "sha256=$hash"
 
+      - name: Build Microsoft Store MSIX package
+        id: msix
+        shell: pwsh
+        env:
+          MSSTORE_PACKAGE_IDENTITY_NAME: ${{ vars.MSSTORE_PACKAGE_IDENTITY_NAME }}
+          MSSTORE_PUBLISHER: ${{ vars.MSSTORE_PUBLISHER }}
+          MSSTORE_PUBLISHER_DISPLAY_NAME: ${{ vars.MSSTORE_PUBLISHER_DISPLAY_NAME }}
+        run: |
+          if ("${{ github.ref }}".StartsWith("refs/tags/v")) {
+            $ver = "${{ github.ref_name }}".TrimStart('v', 'V')
+          } else {
+            [xml]$proj = Get-Content -Path "src/WinPenguins/WinPenguins.csproj" -Raw
+            $ver = ($proj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1).Trim()
+          }
+          $pkgName = if ($env:MSSTORE_PACKAGE_IDENTITY_NAME) { $env:MSSTORE_PACKAGE_IDENTITY_NAME } else { "FIMARx.WinPenguins" }
+          $pub = if ($env:MSSTORE_PUBLISHER) { $env:MSSTORE_PUBLISHER } else { "CN=FIMARx" }
+          $pubDisplay = if ($env:MSSTORE_PUBLISHER_DISPLAY_NAME) { $env:MSSTORE_PUBLISHER_DISPLAY_NAME } else { "FIMARx" }
+          $msixOut = Join-Path $PWD "publish\WinPenguins-v$ver-x64.msix"
+          & powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-msix.ps1 `
+            -Version $ver `
+            -ExecutablePath (Join-Path $PWD "publish\WinPenguins.exe") `
+            -OutputPath $msixOut `
+            -PackageName $pkgName `
+            -Publisher $pub `
+            -PublisherDisplayName $pubDisplay
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "path=$msixOut"
+
       - name: Generate WinGet manifests for version tags
         if: startsWith(github.ref, 'refs/tags/v')
         id: winget
@@ -93,6 +120,13 @@ jobs:
           path: |
             publish/WinPenguins.exe
             publish/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Upload Microsoft Store MSIX artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WinPenguins-msix-x64
+          path: ${{ steps.msix.outputs.path }}
           if-no-files-found: error
 
       - name: Create GitHub Release for version tags

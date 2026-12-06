@@ -9,6 +9,8 @@ param(
 
     [string]$InstallerUrl = "https://github.com/FIMARx/winpenguins/releases/download/v$Version/WinPenguins.exe",
 
+    [string]$ReleaseDate = "",
+
     [string]$OutputDir = ""
 )
 
@@ -20,26 +22,29 @@ if ([string]::IsNullOrWhiteSpace($OutputDir)) {
     $OutputDir = Join-Path $repoRoot "packaging\winget\manifests\f\FIMARx\WinPenguins\$Version"
 }
 
+if ([string]::IsNullOrWhiteSpace($ReleaseDate)) {
+    $ReleaseDate = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd')
+}
+
 New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null
 
 $shaUpper = $Sha256.ToUpperInvariant()
-$releaseDate = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd')
 $releaseNotesUrl = "https://github.com/FIMARx/winpenguins/releases/tag/v$Version"
 
 $versionManifest = @"
 # Created using WinPenguins release pipeline
-# yaml-language-server: `$schema=https://aka.ms/winget-manifest.version.1.6.0.schema.json
+# yaml-language-server: `$schema=https://aka.ms/winget-manifest.version.1.28.0.schema.json
 
 PackageIdentifier: FIMARx.WinPenguins
 PackageVersion: $Version
 DefaultLocale: en-US
 ManifestType: version
-ManifestVersion: 1.6.0
+ManifestVersion: 1.28.0
 "@
 
 $installerManifest = @"
 # Created using WinPenguins release pipeline
-# yaml-language-server: `$schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+# yaml-language-server: `$schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
 
 PackageIdentifier: FIMARx.WinPenguins
 PackageVersion: $Version
@@ -50,18 +55,18 @@ MinimumOSVersion: 10.0.19041.0
 InstallerType: portable
 Commands:
 - winpenguins
-ReleaseDate: $releaseDate
+ReleaseDate: $ReleaseDate
 Installers:
 - Architecture: x64
   InstallerUrl: $InstallerUrl
   InstallerSha256: $shaUpper
 ManifestType: installer
-ManifestVersion: 1.6.0
+ManifestVersion: 1.28.0
 "@
 
 $localeManifest = @"
 # Created using WinPenguins release pipeline
-# yaml-language-server: `$schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+# yaml-language-server: `$schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
 
 PackageIdentifier: FIMARx.WinPenguins
 PackageVersion: $Version
@@ -71,7 +76,7 @@ PublisherUrl: https://github.com/FIMARx/winpenguins
 PublisherSupportUrl: https://github.com/FIMARx/winpenguins/issues
 Author: Michael Vines, WinPenguins Contributors
 PackageName: WinPenguins
-PackageUrl: https://github.com/FIMARx/winpenguins
+PackageUrl: https://fimarx.com/winpenguins/
 License: GPL-2.0-only
 LicenseUrl: https://github.com/FIMARx/winpenguins/blob/master/COPYING.txt
 Copyright: Copyright (c) Michael Vines and WinPenguins Contributors
@@ -89,8 +94,13 @@ Tags:
 - windows-11
 - xpenguins
 ReleaseNotesUrl: $releaseNotesUrl
+Documentations:
+- DocumentLabel: Website
+  DocumentUrl: https://fimarx.com/winpenguins/
+- DocumentLabel: Source Repository
+  DocumentUrl: https://github.com/FIMARx/winpenguins
 ManifestType: defaultLocale
-ManifestVersion: 1.6.0
+ManifestVersion: 1.28.0
 "@
 
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -98,4 +108,4 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText((Join-Path $OutputDir 'FIMARx.WinPenguins.installer.yaml'), $installerManifest.Replace("`r`n", "`n") + "`n", $utf8NoBom)
 [System.IO.File]::WriteAllText((Join-Path $OutputDir 'FIMARx.WinPenguins.locale.en-US.yaml'), $localeManifest.Replace("`r`n", "`n") + "`n", $utf8NoBom)
 
-Write-Host "Generated WinGet 1.6.0 manifests for FIMARx.WinPenguins v$Version in $OutputDir" -ForegroundColor Green
+Write-Host "Generated WinGet 1.28.0 manifests for FIMARx.WinPenguins v$Version in $OutputDir" -ForegroundColor Green
