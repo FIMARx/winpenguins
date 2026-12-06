@@ -100,26 +100,57 @@
   };
 
   const sprites = {};
+  const classicSprites = {};
   let spritesReady = false;
+  let classicSpritesReady = false;
+
+  function getActiveSprites() {
+    return (simSettings.themeStyle === "Classic" && classicSpritesReady) ? classicSprites : sprites;
+  }
 
   function loadAllSprites() {
     const entries = Object.entries(SPRITE_META);
-    let loaded = 0;
+    let loadedHd = 0;
+    let loadedClassic = 0;
+
+    // Load authentic 32px Classic sprite sheets in parallel without delaying initial paint
+    entries.forEach(([key, meta]) => {
+      const cImg = new Image();
+      cImg.decoding = "async";
+      cImg.onload = () => {
+        classicSprites[key] = {
+          img: cImg,
+          frames: meta.frames,
+          dirs: meta.dirs,
+          fw: Math.round(meta.fw / 2),
+          fh: Math.round(meta.fh / 2)
+        };
+        loadedClassic++;
+        if (loadedClassic === entries.length) {
+          classicSpritesReady = true;
+        }
+      };
+      cImg.onerror = () => {
+        loadedClassic++;
+      };
+      cImg.src = meta.src.replace("/sprites/", "/sprites-classic/");
+    });
+
     return new Promise((resolve) => {
       entries.forEach(([key, meta]) => {
         const img = new Image();
         img.decoding = "async";
         img.onload = () => {
           sprites[key] = { img, frames: meta.frames, dirs: meta.dirs, fw: meta.fw, fh: meta.fh };
-          loaded++;
-          if (loaded === entries.length) {
+          loadedHd++;
+          if (loadedHd === entries.length) {
             spritesReady = true;
             resolve();
           }
         };
         img.onerror = () => {
-          loaded++;
-          if (loaded === entries.length) {
+          loadedHd++;
+          if (loadedHd === entries.length) {
             resolve();
           }
         };
@@ -2638,14 +2669,17 @@
       drawFish(fishes[i]);
     }
 
-    // Draw penguins using authentic frame-locked SmoothHD pixel-art sprite sheets
+    // Draw penguins using active theme sprite set (SmoothHD EPX 2x vs authentic Classic 32px pixel art)
     if (spritesReady) {
       const spriteAlpha = Math.max(0.2, Math.min(1, simSettings.opacity / 100));
-      ctx.imageSmoothingEnabled = simSettings.themeStyle !== "Classic";
+      const activeSet = getActiveSprites();
+      const isClassic = simSettings.themeStyle === "Classic";
+      ctx.imageSmoothingEnabled = !isClassic;
+      if (!isClassic) ctx.imageSmoothingQuality = "high";
       for (let i = 0; i < penguins.length; i++) {
         const p = penguins[i];
         const sheetKey = getSheetKeyForPenguin(p);
-        const sheet = sprites[sheetKey] || sprites.walker;
+        const sheet = activeSet[sheetKey] || activeSet.walker || sprites[sheetKey] || sprites.walker;
         if (!sheet) continue;
 
         const frameIdx = Math.floor(p.frame) % sheet.frames;
@@ -3254,7 +3288,7 @@
     listeners.add(syncSkyButtons);
     syncSkyButtons();
 
-    // Custom Themes Showcase live style toggle buttons
+    // Custom Themes Showcase live style toggle buttons + 3.5x magnified comparison loupes
     const themeSwitchBtns = document.querySelectorAll("[data-theme-switch]");
     function syncThemeSwitchButtons() {
       themeSwitchBtns.forEach((btn) => {
@@ -3266,11 +3300,92 @@
     themeSwitchBtns.forEach((btn) => {
       btn.addEventListener("click", () => {
         const style = btn.getAttribute("data-theme-switch");
-        if (style) applySettings({ themeStyle: style });
+        if (style) {
+          applySettings({ themeStyle: style });
+          showSimToast(style === "Classic"
+            ? "👾 Classic (32px Pixel Art) active across all penguins!"
+            : "✨ SmoothHD (EPX 2×) active across all penguins!");
+        }
       });
     });
     listeners.add(syncThemeSwitchButtons);
     syncThemeSwitchButtons();
+
+    // Synchronized 3.5x magnified live SmoothHD vs Classic comparison canvases
+    const cmpHdCanvas = document.getElementById("theme-cmp-hd");
+    const cmpClassicCanvas = document.getElementById("theme-cmp-classic");
+    const cmpRoleBtns = document.querySelectorAll("[data-cmp-sheet]");
+    if (cmpHdCanvas && cmpClassicCanvas) {
+      const hdCtx = cmpHdCanvas.getContext("2d");
+      const clCtx = cmpClassicCanvas.getContext("2d");
+      let cmpSheetKey = "kingWalker";
+      let cmpVisible = true;
+      let cmpFrame = 0;
+      let cmpLast = performance.now();
+
+      cmpRoleBtns.forEach((b) => {
+        b.addEventListener("click", () => {
+          const key = b.getAttribute("data-cmp-sheet");
+          if (!key) return;
+          cmpSheetKey = key;
+          cmpRoleBtns.forEach((x) => x.classList.toggle("is-active", x === b));
+        });
+      });
+
+      if (typeof IntersectionObserver !== "undefined") {
+        const cmpCard = cmpHdCanvas.closest(".theme-compare") || cmpHdCanvas;
+        new IntersectionObserver((entries) => {
+          cmpVisible = entries.some((en) => en.isIntersecting);
+        }, { threshold: 0.05 }).observe(cmpCard);
+      }
+
+      function drawLoupe(targetCtx, sheet, smooth, frameIdx) {
+        if (!targetCtx || !sheet || !sheet.img) return;
+        const cw = targetCtx.canvas.width;
+        const ch = targetCtx.canvas.height;
+        targetCtx.clearRect(0, 0, cw, ch);
+
+        // Soft floor contact shadow
+        targetCtx.fillStyle = "rgba(3, 8, 20, 0.42)";
+        targetCtx.beginPath();
+        targetCtx.ellipse(cw * 0.5, ch - 14, 34, 6.5, 0, 0, Math.PI * 2);
+        targetCtx.fill();
+
+        const drawW = 112;
+        const drawH = Math.round(drawW * (sheet.fh / sheet.fw));
+        const dx = Math.round((cw - drawW) * 0.5);
+        const dy = Math.round(ch - 14 - drawH + 5);
+
+        targetCtx.imageSmoothingEnabled = smooth;
+        if (smooth) targetCtx.imageSmoothingQuality = "high";
+        targetCtx.drawImage(
+          sheet.img,
+          (frameIdx % sheet.frames) * sheet.fw,
+          (sheet.dirs > 1 ? 1 : 0) * sheet.fh,
+          sheet.fw,
+          sheet.fh,
+          dx,
+          dy,
+          drawW,
+          drawH
+        );
+      }
+
+      function tickThemeLoupes(now) {
+        const dt = Math.min(0.05, (now - cmpLast) / 1000);
+        cmpLast = now;
+        if (cmpVisible && spritesReady && !document.hidden) {
+          cmpFrame = (cmpFrame + dt * (REDUCED_MOTION ? 2.4 : 6.4)) % 8;
+          const fi = Math.floor(cmpFrame);
+          const hdSheet = sprites[cmpSheetKey] || sprites.walker;
+          const clSheet = (classicSpritesReady && classicSprites[cmpSheetKey]) || classicSprites.walker || hdSheet;
+          drawLoupe(hdCtx, hdSheet, true, fi);
+          drawLoupe(clCtx, clSheet, false, fi);
+        }
+        window.requestAnimationFrame(tickThemeLoupes);
+      }
+      window.requestAnimationFrame(tickThemeLoupes);
+    }
 
     // One-click Copy buttons (SHA-256 hash, PowerShell verify command, WinGet)
     document.querySelectorAll("[data-copy-btn]").forEach((btn) => {
@@ -3877,6 +3992,7 @@
       }
 
       // Penguins
+      const demoSprites = getActiveSprites();
       dCtx.imageSmoothingEnabled = simSettings.themeStyle !== "Classic";
       for (let i = 0; i < actors.length; i++) {
         const a = actors[i];
@@ -3884,7 +4000,7 @@
         if (a.state === "float") sk = "floater";
         else if (a.state === "climb") sk = a.role === "Sleepy" ? "sleepyClimber" : "climber";
         else if (a.state === "bounce") sk = "tumbler";
-        const sheet = sprites[sk] || sprites.walker;
+        const sheet = demoSprites[sk] || demoSprites.walker || sprites[sk] || sprites.walker;
         if (!sheet || !sheet.img) continue;
 
         const fi = Math.floor(a.frame) % sheet.frames;
@@ -4161,7 +4277,8 @@
 
         // Crisp penguin sprite
         const sheetKey = ROLE_WALKER_SHEET[currentChar.role] || "walker";
-        const sheet = sprites[sheetKey] || sprites.walker;
+        const cardSprites = getActiveSprites();
+        const sheet = cardSprites[sheetKey] || cardSprites.walker || sprites[sheetKey] || sprites.walker;
         if (sheet && sheet.img) {
           cg.imageSmoothingEnabled = simSettings.themeStyle !== "Classic";
           const sc = currentChar.role === "Baby" ? 0.8 : 1.0;
@@ -4262,7 +4379,8 @@
 
       if (!document.hidden && genVisible && gCtx && spritesReady && currentChar) {
         const sheetKey = ROLE_WALKER_SHEET[currentChar.role] || "walker";
-        const sheet = sprites[sheetKey] || sprites.walker;
+        const genSprites = getActiveSprites();
+        const sheet = genSprites[sheetKey] || genSprites.walker || sprites[sheetKey] || sprites.walker;
         if (sheet && sheet.img) {
           animFrame = (animFrame + dt * 8.2) % sheet.frames;
           const fi = Math.floor(animFrame);
@@ -4592,7 +4710,7 @@
     cycleSkyTheme,
     clearToys,
     scatterAll,
-    getSprites: () => sprites,
+    getSprites: () => getActiveSprites(),
     getPenguins: () =>
       penguins.map((p) => ({
         id: p.id,

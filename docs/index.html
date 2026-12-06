@@ -749,7 +749,7 @@
                 <span class="card-badge">Custom Themes</span>
                 <h3>SmoothHD, Classic Pixel, Animated GIF &amp; Aseprite Packs</h3>
                 <p class="card-copy">
-                  Switch live between crisp <strong>SmoothHD (EPX 2&times;)</strong> and retro <strong>Classic</strong> pixel art right here,
+                  Switch live between crisp <strong>SmoothHD (EPX 2&times;)</strong> and authentic 1999 <strong>Classic</strong> 32px pixel art across the whole page,
                   or drop your own animated <code>.gif</code> / Aseprite <code>.json</code> sprite packs into the Windows app.
                 </p>
               </div>
@@ -759,6 +759,43 @@
                 <a href="https://github.com/FIMARx/winpenguins#custom-themes" target="_blank" rel="noopener noreferrer" class="themes-guide-link">Theme Pack Guide &rarr;</a>
               </div>
             </div>
+
+            <!-- Live 3.5x Magnified Side-by-Side SmoothHD vs Classic Loupe -->
+            <div class="theme-compare" aria-label="Magnified SmoothHD versus Classic pixel art comparison">
+              <div class="theme-compare__bar">
+                <span class="theme-compare__hint">🔍 <strong>3.5&times; Live Magnifier</strong> &mdash; click either card to switch all penguins on the page</span>
+                <div class="theme-compare__roles" role="group" aria-label="Compare sprite role">
+                  <button type="button" class="cmp-role-btn is-active" data-cmp-sheet="kingWalker">King</button>
+                  <button type="button" class="cmp-role-btn" data-cmp-sheet="walker">Classic</button>
+                  <button type="button" class="cmp-role-btn" data-cmp-sheet="chefWalker">Chef</button>
+                  <button type="button" class="cmp-role-btn" data-cmp-sheet="djWalker">DJ</button>
+                  <button type="button" class="cmp-role-btn" data-cmp-sheet="santaWalker">Santa</button>
+                </div>
+              </div>
+              <div class="theme-compare__grid">
+                <button type="button" class="theme-loupe is-selected" data-theme-switch="SmoothHD" aria-pressed="true">
+                  <div class="theme-loupe__head">
+                    <span class="theme-loupe__title">SmoothHD <small>EPX 2&times;</small></span>
+                    <span class="theme-loupe__state">Active on page</span>
+                  </div>
+                  <div class="theme-loupe__stage">
+                    <canvas id="theme-cmp-hd" width="136" height="146" aria-label="Animated SmoothHD EPX 2x penguin preview"></canvas>
+                  </div>
+                  <span class="theme-loupe__cap">64&times;76 EPX 2&times; &middot; Rounded diagonal curves</span>
+                </button>
+                <button type="button" class="theme-loupe" data-theme-switch="Classic" aria-pressed="false">
+                  <div class="theme-loupe__head">
+                    <span class="theme-loupe__title">Classic <small>32px Pixel</small></span>
+                    <span class="theme-loupe__state">Active on page</span>
+                  </div>
+                  <div class="theme-loupe__stage theme-loupe__stage--pixel">
+                    <canvas id="theme-cmp-classic" width="136" height="146" aria-label="Animated Classic 32px pixel art penguin preview"></canvas>
+                  </div>
+                  <span class="theme-loupe__cap">32&times;38 native &middot; Crisp 1999 Pingus blocks</span>
+                </button>
+              </div>
+            </div>
+
             <div class="themes-badges">
               <span class="format-pill">Built-in <code>SmoothHD</code> (EPX 2&times;)</span>
               <span class="format-pill">Built-in <code>Classic</code> (32px pixel)</span>
