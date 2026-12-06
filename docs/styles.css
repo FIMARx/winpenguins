@@ -1910,7 +1910,14 @@ header {
 }
 
 .section-header--story {
-  max-width: 780px;
+  max-width: 100%;
+}
+
+.section-header--story .story-headline,
+.section-header--story .section-lead {
+  max-width: 760px;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .section-header--story .section-kicker {
@@ -1921,12 +1928,15 @@ header {
 
 /* Interactive 25-Year Era Timeline Strip */
 .story-timeline {
-  margin-top: 26px;
-  display: inline-flex;
+  margin: 26px auto 0;
+  width: fit-content;
+  max-width: 100%;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 8px 12px;
+  gap: 6px;
+  padding: 8px 10px;
   border-radius: 16px;
   background: rgba(10, 17, 34, 0.72);
   border: 1px solid rgba(255, 206, 132, 0.22);
@@ -2004,7 +2014,7 @@ header {
 }
 
 .era-line {
-  width: 20px;
+  width: 14px;
   height: 1.5px;
   border-radius: 99px;
   background: linear-gradient(90deg, rgba(255, 190, 96, 0.45), rgba(94, 202, 255, 0.45));
