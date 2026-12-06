@@ -198,6 +198,43 @@ public sealed class SpriteSheet
         return new SpriteSheet(Spec, upSheetW, upSheetH, upSheet, dstW, dstH, frames);
     }
 
+    internal static SpriteSheet CreateFromPremultipliedPixels(
+        AnimationSpec spec,
+        int sheetWidth,
+        int sheetHeight,
+        uint[] sheetPixels,
+        double scale)
+    {
+        int fw = Math.Max(1, sheetWidth / Math.Max(1, spec.FrameCount));
+        int fh = Math.Max(1, sheetHeight / Math.Max(1, spec.DirectionCount));
+        int dstW = Math.Max(1, (int)Math.Round(spec.BaseWidth * scale));
+        int dstH = Math.Max(1, (int)Math.Round(spec.BaseHeight * scale));
+        var frames = new SpriteFrame[spec.DirectionCount, spec.FrameCount];
+
+        for (int d = 0; d < spec.DirectionCount; d++)
+        {
+            for (int f = 0; f < spec.FrameCount; f++)
+            {
+                uint[] scaled = new uint[dstW * dstH];
+                int origX = f * fw;
+                int origY = d * fh;
+                for (int y = 0; y < dstH; y++)
+                {
+                    int sy = origY + (y * fh) / dstH;
+                    for (int x = 0; x < dstW; x++)
+                    {
+                        int sx = origX + (x * fw) / dstW;
+                        scaled[y * dstW + x] = sheetPixels[sy * sheetWidth + sx];
+                    }
+                }
+
+                frames[d, f] = new SpriteFrame(dstW, dstH, scaled);
+            }
+        }
+
+        return new SpriteSheet(spec, sheetWidth, sheetHeight, sheetPixels, dstW, dstH, frames);
+    }
+
     public static SpriteSheet BuildFromRgbaBitmap(
         AnimationSpec spec,
         Bitmap rgbaBitmap,

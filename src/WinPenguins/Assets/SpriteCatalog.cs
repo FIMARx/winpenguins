@@ -11,16 +11,23 @@ namespace WinPenguins.Assets;
 public sealed class SpriteCatalog
 {
     private readonly Dictionary<PenguinAnimationId, SpriteSheet> _sheets;
+    private readonly Dictionary<(PenguinSubType SubType, PenguinAnimationId Animation), BakedCrewSheet> _crewSheets;
 
     public string ThemeName { get; }
     public double Scale { get; }
     public IReadOnlyDictionary<PenguinAnimationId, SpriteSheet> Sheets => _sheets;
+    public IReadOnlyDictionary<(PenguinSubType SubType, PenguinAnimationId Animation), BakedCrewSheet> CrewSheets => _crewSheets;
 
-    private SpriteCatalog(string themeName, Dictionary<PenguinAnimationId, SpriteSheet> sheets, double scale)
+    private SpriteCatalog(
+        string themeName,
+        Dictionary<PenguinAnimationId, SpriteSheet> sheets,
+        double scale,
+        Dictionary<(PenguinSubType SubType, PenguinAnimationId Animation), BakedCrewSheet>? crewSheets = null)
     {
         ThemeName = themeName;
         _sheets = sheets;
         Scale = scale;
+        _crewSheets = crewSheets ?? [];
     }
 
     public static SpriteCatalog LoadDefault(double scale)
@@ -31,7 +38,8 @@ public sealed class SpriteCatalog
             sheets[id] = SpriteSheet.LoadFromEmbeddedMaskedBmp(spec, scale);
         }
 
-        return new SpriteCatalog("Classic", sheets, scale);
+        Dictionary<(PenguinSubType, PenguinAnimationId), BakedCrewSheet> crewSheets = CrewSpriteBaker.BakeClassic(sheets, scale);
+        return new SpriteCatalog("Classic", sheets, scale, crewSheets);
     }
 
     public static SpriteCatalog LoadSmoothHd(double scale)
@@ -43,7 +51,8 @@ public sealed class SpriteCatalog
             hdSheets[id] = sheet.CreateSmoothHdVariant(scale);
         }
 
-        return new SpriteCatalog("SmoothHD", hdSheets, scale);
+        Dictionary<(PenguinSubType, PenguinAnimationId), BakedCrewSheet> hdCrew = CrewSpriteBaker.BakeSmoothHd(baseClassic.Sheets, scale);
+        return new SpriteCatalog("SmoothHD", hdSheets, scale, hdCrew);
     }
 
     public static SpriteCatalog LoadTheme(string themeName, double scale, string? customRootDirectory = null)

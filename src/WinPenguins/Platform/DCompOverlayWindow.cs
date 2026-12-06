@@ -393,13 +393,45 @@ public sealed class DCompOverlayWindow : NativeWindow, IDisposable
             }
 
             AnimationSpec spec = atlas.GetSpec(cmd.Animation);
-            (int texW, int texH) = atlas.GetTextureFrameSize(cmd.Animation);
-            RawRectF srcRect = atlas.GetFrameSourceRect(cmd.Animation, (int)cmd.Direction, cmd.FrameIndex);
-            var dstRect = new RawRectF(cmd.LocalX, cmd.LocalY, cmd.LocalX + cmd.Width, cmd.LocalY + cmd.Height);
-            bool exactIntegerScale = cmd.Width >= texW
-                && cmd.Height >= texH
-                && cmd.Width % texW == 0
-                && cmd.Height % texH == 0;
+            bool hasBakedCrew = atlas.TryGetCrewFrame(
+                cmd.SubType,
+                cmd.Animation,
+                (int)cmd.Direction,
+                cmd.FrameIndex,
+                out ID2D1Bitmap1? crewBmp,
+                out RawRectF crewSrcRect,
+                out int crewTexW,
+                out int crewTexH,
+                out float headroomFraction);
+
+            ID2D1Bitmap1 drawBmp;
+            RawRectF srcRect;
+            RawRectF dstRect;
+            int texW;
+            int texH;
+            if (hasBakedCrew && crewBmp != null)
+            {
+                drawBmp = crewBmp;
+                srcRect = crewSrcRect;
+                texW = crewTexW;
+                texH = crewTexH;
+                float headroomPx = cmd.Height * headroomFraction;
+                dstRect = new RawRectF(cmd.LocalX, cmd.LocalY - headroomPx, cmd.LocalX + cmd.Width, cmd.LocalY + cmd.Height);
+            }
+            else
+            {
+                drawBmp = atlas.GetSheetBitmap(cmd.Animation);
+                (texW, texH) = atlas.GetTextureFrameSize(cmd.Animation);
+                srcRect = atlas.GetFrameSourceRect(cmd.Animation, (int)cmd.Direction, cmd.FrameIndex);
+                dstRect = new RawRectF(cmd.LocalX, cmd.LocalY, cmd.LocalX + cmd.Width, cmd.LocalY + cmd.Height);
+            }
+
+            float dstW = dstRect.Right - dstRect.Left;
+            float dstH = dstRect.Bottom - dstRect.Top;
+            bool exactIntegerScale = dstW >= texW
+                && dstH >= texH
+                && MathF.Abs(dstW % texW) < 0.01f
+                && MathF.Abs(dstH % texH) < 0.01f;
             bool classicPixelArt = texW <= 48 && texH <= 48 && spec.BaseWidth <= 48;
             var interpolation = (classicPixelArt || exactIntegerScale)
                 ? Vortice.Direct2D1.BitmapInterpolationMode.NearestNeighbor
@@ -419,13 +451,13 @@ public sealed class DCompOverlayWindow : NativeWindow, IDisposable
             }
 
             d2dContext.DrawBitmap(
-                atlas.GetSheetBitmap(cmd.Animation),
+                drawBmp,
                 dstRect,
                 alpha,
                 interpolation,
                 srcRect);
 
-            if (sharedBrush != null && cmd.SubType is not (PenguinSubType.Unspecified or PenguinSubType.Normal or PenguinSubType.Santa))
+            if (!hasBakedCrew && sharedBrush != null && cmd.SubType is not (PenguinSubType.Unspecified or PenguinSubType.Normal or PenguinSubType.Santa))
             {
                 RenderSubTypeAccessory(d2dContext, cmd, alpha, sharedBrush);
             }

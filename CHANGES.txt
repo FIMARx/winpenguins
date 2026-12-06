@@ -1,3 +1,7 @@
+2.3.1 (Frame-Locked Pixel-Art Crew Sprites)
+  - Replaced floating vector overlays on walking King, Chef, Party DJ, Baby Pingu, and Sleepyhead penguins (plus climbing Sleepyhead) with true frame-locked 32x38 pixel-art sprite sheets baked in CrewSpriteBaker and upscaled through the built-in Classic & SmoothHD EPX 2x pipeline
+  - Every Crew hat, crown, headset, and knitted scarf now shares the exact stride bob, head slope, pixel shading, and animated secondary motion (fluttering Baby scarf tail, pulsing DJ earcup, bobbing Sleepy pom-pom) as the classic Santa sprite, while preserving vector fallbacks for custom GIF/Aseprite themes and animated Jetpack booster flames
+
 2.3.0 (Colony Roster, Custom Names, Update Checker & WinGet/SignPath Distribution)
   - Added a dedicated Colony Roster tab in Options (also accessible via Tray → Colony Roster...) showing every active penguin's live mood dot, name, crew role, temperament, quirk, and inline editing (custom name, role, temperament, and randomize)
   - Added custom penguin renaming (persisted in %AppData%\WinPenguins\colony.json and shown on hover name tags and menus) via both Right-click → Rename Penguin... (new Fluent RenamePenguinDialog) and the Colony Roster tab

@@ -192,6 +192,59 @@ public sealed class VisualAndMenuTests
         Assert.True(sparklePixels >= 8, $"Expected visible Sparkle emote pixels above penguin, found {sparklePixels}.");
     }
 
+    [Theory]
+    [InlineData("Classic")]
+    [InlineData("SmoothHD")]
+    public void D2DVisual_BakedCrewWalkersRenderDistinctFrameLockedPixelArtInClassicAndSmoothHd(string themeName)
+    {
+        const int canvasW = 64;
+        const int canvasH = 64;
+        const int px = 16;
+        const int py = 20;
+
+        SpriteCatalog catalog = SpriteCatalog.LoadTheme(themeName, 1.0);
+        Assert.True(catalog.CrewSheets.Count >= 6, $"Expected >= 6 baked Crew sprite sheets for {themeName}.");
+
+        using var host = new OverlayHost(new AppSettings { PrimaryMonitorOnly = true, ThemeName = themeName }, catalog);
+        host.SetVisible(false);
+        var world = new CollisionWorld([new Rectangle(0, 0, canvasW, canvasH)]);
+
+        static Penguin MakeWalkerAtFrame(CollisionWorld w, SpriteCatalog c, PenguinSubType subType, int targetFrame)
+        {
+            Penguin p = CreateTestPenguin(w, c, subType, PenguinAnimationId.Walker, FacingDirection.Left, px, py);
+            p.VelocityX = -1;
+            for (int i = 0; i < targetFrame; i++)
+            {
+                _ = p.Advance(w, stepX: 0, stepY: 0, advanceFrame: true, force: true, out _);
+            }
+            return p;
+        }
+
+        byte[] baseFrame0 = host.CaptureTestSceneBgra(canvasW, canvasH, [MakeWalkerAtFrame(world, catalog, PenguinSubType.Normal, 0)]);
+        byte[] baseFrame3 = host.CaptureTestSceneBgra(canvasW, canvasH, [MakeWalkerAtFrame(world, catalog, PenguinSubType.Normal, 3)]);
+
+        foreach (PenguinSubType role in new[] { PenguinSubType.King, PenguinSubType.Chef, PenguinSubType.DJ, PenguinSubType.Sleepy })
+        {
+            byte[] roleFrame0 = host.CaptureTestSceneBgra(canvasW, canvasH, [MakeWalkerAtFrame(world, catalog, role, 0)]);
+            byte[] roleFrame3 = host.CaptureTestSceneBgra(canvasW, canvasH, [MakeWalkerAtFrame(world, catalog, role, 3)]);
+
+            List<Point> diffs0 = DiffPixels(baseFrame0, roleFrame0, canvasW, canvasH);
+            List<Point> diffs3 = DiffPixels(baseFrame3, roleFrame3, canvasW, canvasH);
+            Assert.True(diffs0.Count >= 18, $"{themeName} {role} frame 0 should render visible baked pixel-art accessory (found {diffs0.Count}).");
+            Assert.True(diffs3.Count >= 18, $"{themeName} {role} frame 3 should render visible baked pixel-art accessory (found {diffs3.Count}).");
+
+            // Frame 3's head rises 2px above Frame 0 (headTopY 3 -> 1), so baked pixel-art hats/shades must move upward with the head!
+            double avgY0 = diffs0.Average(pt => pt.Y);
+            double avgY3 = diffs3.Average(pt => pt.Y);
+            Assert.True(avgY3 < avgY0 - 1.2, $"{themeName} {role} accessory must track vertical head bob between frame 0 (avgY={avgY0:F1}) and frame 3 (avgY={avgY3:F1}).");
+        }
+
+        // Sleepy climber should also render its baked blue nightcap pixels distinct from normal climber.
+        byte[] normalClimb = host.CaptureTestSceneBgra(canvasW, canvasH, [CreateTestPenguin(world, catalog, PenguinSubType.Normal, PenguinAnimationId.Climber, FacingDirection.Left, px, py)]);
+        byte[] sleepyClimb = host.CaptureTestSceneBgra(canvasW, canvasH, [CreateTestPenguin(world, catalog, PenguinSubType.Sleepy, PenguinAnimationId.Climber, FacingDirection.Left, px, py)]);
+        Assert.True(DiffPixels(normalClimb, sleepyClimb, canvasW, canvasH).Count >= 18, $"{themeName} Sleepy climber should render distinct baked nightcap pixels.");
+    }
+
     [Fact]
     public void D2DVisual_RendersHoverNameplateBadgeWithDirectWriteText()
     {

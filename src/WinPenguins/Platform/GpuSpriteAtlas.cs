@@ -12,8 +12,16 @@ public sealed unsafe class GpuSpriteAtlas : IDisposable
 {
     public const int FramePadding = 1;
 
+    private sealed record CrewAtlasMeta(
+        AnimationSpec Spec,
+        int TextureFrameWidth,
+        int TextureFrameHeight,
+        float HeadroomFraction);
+
     private readonly Dictionary<PenguinAnimationId, ID2D1Bitmap1> _bitmaps = [];
     private readonly Dictionary<PenguinAnimationId, (int Width, int Height)> _textureFrameSizes = [];
+    private readonly Dictionary<(PenguinSubType SubType, PenguinAnimationId Animation), ID2D1Bitmap1> _crewBitmaps = [];
+    private readonly Dictionary<(PenguinSubType SubType, PenguinAnimationId Animation), CrewAtlasMeta> _crewMeta = [];
     private readonly IReadOnlyDictionary<PenguinAnimationId, AnimationSpec> _specs;
 
     public GpuSpriteAtlas(ID2D1DeviceContext d2dContext, SpriteCatalog catalog)
@@ -27,17 +35,68 @@ public sealed unsafe class GpuSpriteAtlas : IDisposable
         foreach ((PenguinAnimationId id, SpriteSheet sheet) in catalog.Sheets)
         {
             _textureFrameSizes[id] = (sheet.TextureFrameWidth, sheet.TextureFrameHeight);
-            uint[] padded = BuildPaddedAtlasPixels(sheet, out int paddedW, out int paddedH);
-            fixed (uint* ptr = padded)
-            {
-                ID2D1Bitmap1 bmp = d2dContext.CreateBitmap(
-                    new SizeI(paddedW, paddedH),
-                    (IntPtr)ptr,
-                    (uint)(paddedW * sizeof(uint)),
-                    props);
-                _bitmaps[id] = bmp;
-            }
+            _bitmaps[id] = UploadPaddedSheet(d2dContext, sheet, props);
         }
+
+        foreach (((PenguinSubType subType, PenguinAnimationId anim) key, BakedCrewSheet baked) in catalog.CrewSheets)
+        {
+            _crewBitmaps[key] = UploadPaddedSheet(d2dContext, baked.Sheet, props);
+            _crewMeta[key] = new CrewAtlasMeta(
+                baked.Sheet.Spec,
+                baked.Sheet.TextureFrameWidth,
+                baked.Sheet.TextureFrameHeight,
+                baked.HeadroomFraction);
+        }
+    }
+
+    private static ID2D1Bitmap1 UploadPaddedSheet(ID2D1DeviceContext d2dContext, SpriteSheet sheet, BitmapProperties1 props)
+    {
+        uint[] padded = BuildPaddedAtlasPixels(sheet, out int paddedW, out int paddedH);
+        fixed (uint* ptr = padded)
+        {
+            return d2dContext.CreateBitmap(
+                new SizeI(paddedW, paddedH),
+                (IntPtr)ptr,
+                (uint)(paddedW * sizeof(uint)),
+                props);
+        }
+    }
+
+    public bool TryGetCrewFrame(
+        PenguinSubType subType,
+        PenguinAnimationId animation,
+        int directionRow,
+        int frameIndex,
+        out ID2D1Bitmap1? bitmap,
+        out RawRectF sourceRect,
+        out int textureFrameWidth,
+        out int textureFrameHeight,
+        out float headroomFraction)
+    {
+        if (!_crewBitmaps.TryGetValue((subType, animation), out ID2D1Bitmap1? crewBmp) ||
+            !_crewMeta.TryGetValue((subType, animation), out CrewAtlasMeta? meta))
+        {
+            bitmap = null;
+            sourceRect = default;
+            textureFrameWidth = 0;
+            textureFrameHeight = 0;
+            headroomFraction = 0f;
+            return false;
+        }
+
+        int dir = meta.Spec.DirectionCount > 1 ? Math.Clamp(directionRow, 0, meta.Spec.DirectionCount - 1) : 0;
+        int frm = Math.Clamp(frameIndex, 0, meta.Spec.FrameCount - 1);
+        int cellW = meta.TextureFrameWidth + FramePadding * 2;
+        int cellH = meta.TextureFrameHeight + FramePadding * 2;
+        float srcX = frm * cellW + FramePadding;
+        float srcY = dir * cellH + FramePadding;
+
+        bitmap = crewBmp;
+        sourceRect = new RawRectF(srcX, srcY, srcX + meta.TextureFrameWidth, srcY + meta.TextureFrameHeight);
+        textureFrameWidth = meta.TextureFrameWidth;
+        textureFrameHeight = meta.TextureFrameHeight;
+        headroomFraction = meta.HeadroomFraction;
+        return true;
     }
 
     public ID2D1Bitmap1 GetSheetBitmap(PenguinAnimationId id) => _bitmaps[id];
@@ -114,6 +173,13 @@ public sealed unsafe class GpuSpriteAtlas : IDisposable
             bmp.Dispose();
         }
 
+        foreach (ID2D1Bitmap1 bmp in _crewBitmaps.Values)
+        {
+            bmp.Dispose();
+        }
+
         _bitmaps.Clear();
+        _crewBitmaps.Clear();
+        _crewMeta.Clear();
     }
 }
