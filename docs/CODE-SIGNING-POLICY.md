@@ -1,15 +1,10 @@
-# Code Signing & Privacy Policy
+# Build Transparency, Code Signing & Privacy Policy
 
-## Code Signing Policy
+## Build & Signing Policy
 
-Free code signing is provided by [SignPath.io](https://signpath.io/), with certificates issued by the [SignPath Foundation](https://signpath.org/).
-
-### Scope
-- Only binaries compiled directly from the public source repository (`https://github.com/FIMARx/winpenguins`) on official GitHub-hosted `windows-latest` runners via [.github/workflows/ci-release.yml](../.github/workflows/ci-release.yml) are submitted for signing.
-- Every signed release publishes its corresponding `SHA256SUMS.txt` checksum alongside the binary in GitHub Releases.
-
-### Team Roles
-- **Committers, Reviewers, and Approvers:** Maintainer (`FIMARx`), protected by multi-factor authentication (MFA) on both GitHub and SignPath.
+- Every official WinPenguins binary is compiled publicly from source in `https://github.com/FIMARx/winpenguins` on GitHub-hosted `windows-latest` runners via [.github/workflows/ci-release.yml](../.github/workflows/ci-release.yml).
+- Every GitHub Release publishes a matching `SHA256SUMS.txt` checksum alongside `WinPenguins.exe` so users can independently verify binary integrity before running.
+- **Maintainer & Release Governance:** Repository maintainer (`FIMARx`), secured with multi-factor authentication (MFA). The CI pipeline includes an opt-in Authenticode signing stage ready for future certificate activation.
 
 ---
 
