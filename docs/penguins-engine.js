@@ -504,25 +504,87 @@
   let snowmanBounce = 0;
   let sceneryHotspots = [];
   const shootingStars = [];
-  let nextShootingStarIn = 8 + Math.random() * 6;
+  const starEmbers = [];
+  const starFlares = [];
+  let nextShootingStarIn = 3.5 + Math.random() * 3.0;
+  let skyWishToastShown = false;
 
-  function spawnShootingStar(force = false) {
+  const METEOR_PALETTES = [
+    { name: "ice",    core: "#ffffff", mid: "#9ce8ff", tail: "rgba(74, 174, 255, 0.9)",  glow: "rgba(128, 224, 255, 0.72)", spark: "#c8f2ff" },
+    { name: "gold",   core: "#fffdf4", mid: "#ffd878", tail: "rgba(255, 162, 68, 0.9)",  glow: "rgba(255, 206, 112, 0.74)", spark: "#ffe7a3" },
+    { name: "aurora", core: "#f4fffc", mid: "#78f7d2", tail: "rgba(44, 214, 184, 0.88)", glow: "rgba(96, 245, 206, 0.72)",  spark: "#b8ffea" },
+    { name: "violet", core: "#fff7fd", mid: "#deb8ff", tail: "rgba(255, 132, 186, 0.88)", glow: "rgba(214, 164, 255, 0.72)", spark: "#f0d4ff" }
+  ];
+
+  function pickMeteorPalette(forceBolide = false) {
+    const r = Math.random();
+    if (partyMode) {
+      if (r < 0.34) return METEOR_PALETTES[2]; // aurora
+      if (r < 0.64) return METEOR_PALETTES[3]; // violet
+      if (r < 0.84) return METEOR_PALETTES[1]; // gold
+      return METEOR_PALETTES[0];               // ice
+    }
+    if (simSettings.skyTheme === "dawn") {
+      if (r < 0.44) return METEOR_PALETTES[1]; // warm gold
+      if (r < 0.76) return METEOR_PALETTES[3]; // twilight violet/rose
+      return METEOR_PALETTES[0];
+    }
+    if (forceBolide && r < 0.52) return METEOR_PALETTES[1];
+    if (r < 0.48) return METEOR_PALETTES[0]; // Arctic ice-blue
+    if (r < 0.74) return METEOR_PALETTES[1]; // warm gold
+    if (r < 0.90) return METEOR_PALETTES[2]; // aurora emerald
+    return METEOR_PALETTES[3];               // faint rose-violet
+  }
+
+  function spawnStarEmber(x, y, vx, vy, color, size, life) {
+    if (starEmbers.length >= 110) starEmbers.shift();
+    starEmbers.push({
+      x,
+      y,
+      vx,
+      vy,
+      color,
+      size,
+      life,
+      maxLife: life,
+      phase: Math.random() * Math.PI * 2,
+      freq: 10 + Math.random() * 14
+    });
+  }
+
+  function spawnShootingStar(force = false, opts = {}) {
     if (!force && (isCompactViewport || REDUCED_MOTION || simSettings.skyTheme === "day")) return;
-    if (shootingStars.length >= 6) shootingStars.shift();
-    const fromLeft = Math.random() < 0.72;
-    const startX = fromLeft ? viewW * (0.08 + Math.random() * 0.45) : viewW * (0.5 + Math.random() * 0.42);
-    const startY = 30 + Math.random() * Math.max(80, viewH * 0.28);
-    const speed = 520 + Math.random() * 240;
-    const angle = fromLeft ? (0.34 + Math.random() * 0.22) : (Math.PI - 0.34 - Math.random() * 0.22);
+    if (shootingStars.length >= 10) shootingStars.shift();
+    const isBolide = typeof opts.bolide === "boolean" ? opts.bolide : (Math.random() < (partyMode ? 0.32 : 0.22));
+    const fromLeft = typeof opts.fromLeft === "boolean" ? opts.fromLeft : (Math.random() < 0.74);
+    const startX = typeof opts.x === "number"
+      ? opts.x
+      : (fromLeft ? viewW * (0.04 + Math.random() * 0.48) : viewW * (0.48 + Math.random() * 0.46));
+    const startY = typeof opts.y === "number"
+      ? opts.y
+      : (24 + Math.random() * Math.max(90, viewH * 0.30));
+    const speed = (isBolide ? 640 : 540) + Math.random() * 260;
+    const baseAngle = typeof opts.angle === "number"
+      ? opts.angle
+      : (fromLeft ? (0.30 + Math.random() * 0.24) : (Math.PI - 0.30 - Math.random() * 0.24));
+    const maxLife = (isBolide ? 1.05 : 0.80) + Math.random() * 0.45;
+    const palette = opts.palette || pickMeteorPalette(isBolide);
     shootingStars.push({
       x: startX,
       y: startY,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed,
-      len: 76 + Math.random() * 44,
-      life: 0.75 + Math.random() * 0.3,
-      maxLife: 1.05,
-      color: Math.random() < 0.35 ? "#ffd88a" : "#bfeaff"
+      vx: Math.cos(baseAngle) * speed,
+      vy: Math.sin(baseAngle) * speed,
+      gravity: (isBolide ? 92 : 68) + Math.random() * 35,
+      trailDuration: isBolide ? 0.50 : 0.38,
+      trail: [{ x: startX, y: startY, age: 0 }],
+      width: isBolide ? 3.5 : (2.1 + Math.random() * 0.7),
+      life: maxLife,
+      maxLife,
+      bolide: isBolide,
+      popped: false,
+      emberAcc: 0,
+      shimmerPhase: Math.random() * Math.PI * 2,
+      palette
     });
   }
 
@@ -530,11 +592,23 @@
     if (simSettings.skyTheme === "day") {
       applySettings({ skyTheme: "night" });
     }
-    for (let i = 0; i < 5; i++) {
-      window.setTimeout(() => spawnShootingStar(true), i * 190);
+    // Choreographed Perseid-style radiant shower: harmonious parallel angles + 2 brilliant Arctic bolides
+    const fromLeft = Math.random() < 0.75;
+    const radiantAngle = fromLeft ? (0.36 + Math.random() * 0.14) : (Math.PI - 0.36 - Math.random() * 0.14);
+    const count = 8;
+    for (let i = 0; i < count; i++) {
+      const isHero = (i === 2 || i === 6);
+      const jitterAngle = radiantAngle + (Math.random() - 0.5) * 0.08;
+      window.setTimeout(() => {
+        spawnShootingStar(true, {
+          fromLeft,
+          angle: jitterAngle,
+          bolide: isHero
+        });
+      }, i * 165 + Math.random() * 75);
     }
-    playChirp(740, 1280, 0.14);
-    showSimToast("🌠 Arctic Shooting Star Shower!");
+    playChirp(740, 1320, 0.14);
+    showSimToast("🌠 Arctic Meteor Shower!");
   }
 
   function triggerNootNoot() {
@@ -1647,39 +1721,228 @@
     if (!isCompactViewport && !REDUCED_MOTION && simSettings.skyTheme !== "day") {
       nextShootingStarIn -= dt;
       if (nextShootingStarIn <= 0) {
-        spawnShootingStar(false);
-        nextShootingStarIn = partyMode ? (2.8 + Math.random() * 3) : (11 + Math.random() * 7);
+        const fromLeft = Math.random() < 0.74;
+        const baseAngle = fromLeft ? (0.32 + Math.random() * 0.22) : (Math.PI - 0.32 - Math.random() * 0.22);
+        spawnShootingStar(false, { fromLeft, angle: baseAngle });
+        // Occasional harmonious twin meteor streaking shortly after
+        if (Math.random() < (partyMode ? 0.38 : 0.20)) {
+          window.setTimeout(() => {
+            spawnShootingStar(false, {
+              fromLeft,
+              angle: baseAngle + (Math.random() - 0.5) * 0.06,
+              bolide: false
+            });
+          }, 220 + Math.random() * 240);
+        }
+        nextShootingStarIn = partyMode ? (2.2 + Math.random() * 2.4) : (6.5 + Math.random() * 5.8);
       }
     }
-    for (let i = shootingStars.length - 1; i >= 0; i--) {
-      const st = shootingStars[i];
-      st.life -= dt;
-      if (st.life <= 0) {
-        shootingStars.splice(i, 1);
-        continue;
-      }
-      st.x += st.vx * dt;
-      st.y += st.vy * dt;
-      const spd = Math.hypot(st.vx, st.vy) || 1;
-      const tailX = st.x - (st.vx / spd) * st.len;
-      const tailY = st.y - (st.vy / spd) * st.len;
-      const alpha = Math.min(1, st.life / 0.35) * Math.min(1, (st.maxLife - st.life) * 5);
+
+    // Draw shooting stars, glowing stardust wake embers & bolide terminal flares with additive light
+    if (shootingStars.length > 0 || starEmbers.length > 0 || starFlares.length > 0) {
       snowCtx.save();
-      snowCtx.globalAlpha = Math.max(0, alpha * 0.9);
-      const grad = snowCtx.createLinearGradient(st.x, st.y, tailX, tailY);
-      grad.addColorStop(0, st.color);
-      grad.addColorStop(1, "rgba(191, 234, 255, 0)");
-      snowCtx.strokeStyle = grad;
-      snowCtx.lineWidth = 2;
-      snowCtx.lineCap = "round";
-      snowCtx.beginPath();
-      snowCtx.moveTo(st.x, st.y);
-      snowCtx.lineTo(tailX, tailY);
-      snowCtx.stroke();
-      snowCtx.fillStyle = "#ffffff";
-      snowCtx.beginPath();
-      snowCtx.arc(st.x, st.y, 1.9, 0, Math.PI * 2);
-      snowCtx.fill();
+      snowCtx.globalCompositeOperation = "lighter";
+
+      for (let i = shootingStars.length - 1; i >= 0; i--) {
+        const st = shootingStars[i];
+        st.life -= dt;
+        if (st.life <= 0) {
+          shootingStars.splice(i, 1);
+          continue;
+        }
+
+        // Curved atmospheric entry arc with frame-rate-independent time-based trail (identical on 60/120/240 Hz!)
+        st.vy += st.gravity * dt;
+        st.x += st.vx * dt;
+        st.y += st.vy * dt;
+        for (let k = 0; k < st.trail.length; k++) {
+          st.trail[k].age += dt;
+        }
+        st.trail.push({ x: st.x, y: st.y, age: 0 });
+        while (st.trail.length > 2 && st.trail[0].age > st.trailDuration) {
+          st.trail.shift();
+        }
+
+        const progress = 1 - st.life / st.maxLife;
+        // Smooth atmospheric ignition -> luminous mid-flight shimmer -> graceful burnout
+        const ignite = Math.min(1, progress / 0.14);
+        const fadeOut = progress > 0.58 ? Math.max(0, 1 - (progress - 0.58) / 0.42) : 1;
+        const shimmer = 0.90 + 0.10 * Math.sin(nowSec * 30 + st.shimmerPhase);
+        const alpha = ignite * ignite * fadeOut * shimmer;
+
+        // Shed subtle twinkling stardust embers along the wake
+        st.emberAcc += dt * (st.bolide ? 42 : 24) * Math.max(0.25, alpha);
+        while (st.emberAcc >= 1) {
+          st.emberAcc -= 1;
+          const jitter = st.bolide ? 36 : 22;
+          spawnStarEmber(
+            st.x + (Math.random() - 0.5) * 3,
+            st.y + (Math.random() - 0.5) * 3,
+            st.vx * 0.10 + (Math.random() - 0.5) * jitter,
+            st.vy * 0.10 + (Math.random() - 0.5) * jitter + 8,
+            st.palette.spark,
+            st.bolide ? (1.1 + Math.random() * 1.4) : (0.85 + Math.random() * 0.95),
+            0.50 + Math.random() * 0.55
+          );
+        }
+
+        // Rare Arctic bolide terminal airburst micro-flare near burnout
+        if (st.bolide && !st.popped && progress >= 0.74) {
+          st.popped = true;
+          starFlares.push({
+            x: st.x,
+            y: st.y,
+            r: 4,
+            maxR: 28 + Math.random() * 12,
+            life: 0.36,
+            maxLife: 0.36,
+            palette: st.palette
+          });
+          const burstCount = 8;
+          for (let b = 0; b < burstCount; b++) {
+            const ang = (Math.PI * 2 * b) / burstCount + Math.random() * 0.5;
+            const bSpd = 28 + Math.random() * 60;
+            spawnStarEmber(
+              st.x,
+              st.y,
+              st.vx * 0.14 + Math.cos(ang) * bSpd,
+              st.vy * 0.14 + Math.sin(ang) * bSpd,
+              b % 2 === 0 ? "#ffffff" : st.palette.spark,
+              1.3 + Math.random() * 1.4,
+              0.55 + Math.random() * 0.45
+            );
+          }
+        }
+
+        const pts = st.trail;
+        const n = pts.length;
+        if (n >= 2 && alpha > 0.01) {
+          snowCtx.lineCap = "round";
+          snowCtx.lineJoin = "round";
+
+          // Continuous silky gradient underlay along the whole curved arc (eliminates any segment stepping)
+          const tailPt = pts[0];
+          const headPt = pts[n - 1];
+          const fullGrad = snowCtx.createLinearGradient(headPt.x, headPt.y, tailPt.x, tailPt.y);
+          fullGrad.addColorStop(0, st.palette.mid);
+          fullGrad.addColorStop(0.35, st.palette.tail);
+          fullGrad.addColorStop(1, "rgba(128, 224, 255, 0)");
+
+          snowCtx.globalAlpha = alpha * (st.bolide ? 0.36 : 0.28);
+          snowCtx.strokeStyle = fullGrad;
+          snowCtx.lineWidth = st.width * (st.bolide ? 3.2 : 2.5);
+          snowCtx.beginPath();
+          snowCtx.moveTo(pts[0].x, pts[0].y);
+          for (let j = 1; j < n; j++) {
+            snowCtx.lineTo(pts[j].x, pts[j].y);
+          }
+          snowCtx.stroke();
+
+          // Pass 2: Tapered luminous colored plasma plume
+          for (let j = 1; j < n; j++) {
+            const t = Math.max(0, 1 - pts[j].age / st.trailDuration);
+            const falloff = Math.pow(t, 1.35);
+            const segAlpha = alpha * falloff * (st.bolide ? 0.72 : 0.62);
+            if (segAlpha < 0.008) continue;
+            snowCtx.globalAlpha = segAlpha;
+            snowCtx.strokeStyle = st.palette.mid;
+            snowCtx.lineWidth = Math.max(0.55, st.width * 1.6 * falloff);
+            snowCtx.beginPath();
+            snowCtx.moveTo(pts[j - 1].x, pts[j - 1].y);
+            snowCtx.lineTo(pts[j].x, pts[j].y);
+            snowCtx.stroke();
+          }
+
+          // Pass 3: White-hot incandescent core needle (front 70% of trail)
+          const coreMaxAge = st.trailDuration * 0.72;
+          for (let j = 1; j < n; j++) {
+            if (pts[j].age > coreMaxAge) continue;
+            const t = Math.max(0, 1 - pts[j].age / coreMaxAge);
+            snowCtx.globalAlpha = alpha * Math.pow(t, 1.2) * 0.96;
+            snowCtx.strokeStyle = st.palette.core;
+            snowCtx.lineWidth = Math.max(0.5, st.width * 0.72 * t);
+            snowCtx.beginPath();
+            snowCtx.moveTo(pts[j - 1].x, pts[j - 1].y);
+            snowCtx.lineTo(pts[j].x, pts[j].y);
+            snowCtx.stroke();
+          }
+
+          // Pass 4: Radiant head halo + delicate 4-point diffraction starburst glint
+          const headHaloR = (st.bolide ? 22 : 13) * (0.75 + 0.25 * shimmer);
+          const halo = snowCtx.createRadialGradient(st.x, st.y, 0, st.x, st.y, headHaloR);
+          halo.addColorStop(0, "rgba(255, 255, 255, 0.96)");
+          halo.addColorStop(0.28, st.palette.glow);
+          halo.addColorStop(1, "rgba(128, 224, 255, 0)");
+          snowCtx.globalAlpha = alpha * 0.95;
+          snowCtx.fillStyle = halo;
+          snowCtx.beginPath();
+          snowCtx.arc(st.x, st.y, headHaloR, 0, Math.PI * 2);
+          snowCtx.fill();
+
+          // Crisp 4-point starburst cross at meteor tip
+          const spikeLen = (st.bolide ? 15 : 8.5) * (0.78 + 0.22 * Math.sin(nowSec * 22 + st.shimmerPhase));
+          const spikeW = st.bolide ? 1.55 : 1.05;
+          snowCtx.save();
+          snowCtx.translate(st.x, st.y);
+          snowCtx.rotate(Math.atan2(st.vy, st.vx) * 0.25 + 0.2);
+          snowCtx.globalAlpha = alpha * (st.bolide ? 0.92 : 0.72);
+          snowCtx.fillStyle = "#ffffff";
+          for (let axis = 0; axis < 2; axis++) {
+            snowCtx.beginPath();
+            snowCtx.moveTo(-spikeLen, 0);
+            snowCtx.quadraticCurveTo(0, -spikeW, spikeLen, 0);
+            snowCtx.quadraticCurveTo(0, spikeW, -spikeLen, 0);
+            snowCtx.fill();
+            snowCtx.rotate(Math.PI * 0.5);
+          }
+          snowCtx.restore();
+        }
+      }
+
+      // Update & draw twinkling stardust wake embers
+      for (let i = starEmbers.length - 1; i >= 0; i--) {
+        const em = starEmbers[i];
+        em.life -= dt;
+        if (em.life <= 0) {
+          starEmbers.splice(i, 1);
+          continue;
+        }
+        em.vx *= Math.pow(0.22, dt);
+        em.vy = em.vy * Math.pow(0.25, dt) + 12 * dt;
+        em.x += em.vx * dt;
+        em.y += em.vy * dt;
+        const frac = em.life / em.maxLife;
+        const twinkle = 0.55 + 0.45 * Math.sin(nowSec * em.freq + em.phase);
+        const r = Math.max(0.45, em.size * (0.45 + 0.55 * frac));
+        snowCtx.globalAlpha = Math.max(0, frac * twinkle * 0.85);
+        snowCtx.fillStyle = em.color;
+        snowCtx.beginPath();
+        snowCtx.arc(em.x, em.y, r, 0, Math.PI * 2);
+        snowCtx.fill();
+      }
+
+      // Update & draw bolide terminal airburst flares
+      for (let i = starFlares.length - 1; i >= 0; i--) {
+        const fl = starFlares[i];
+        fl.life -= dt;
+        if (fl.life <= 0) {
+          starFlares.splice(i, 1);
+          continue;
+        }
+        const t = 1 - fl.life / fl.maxLife;
+        const curR = fl.r + (fl.maxR - fl.r) * (1 - (1 - t) * (1 - t));
+        const flAlpha = (1 - t) * (1 - t);
+        const fg = snowCtx.createRadialGradient(fl.x, fl.y, 0, fl.x, fl.y, curR);
+        fg.addColorStop(0, "rgba(255, 255, 255, 0.9)");
+        fg.addColorStop(0.35, fl.palette.glow);
+        fg.addColorStop(1, "rgba(255, 255, 255, 0)");
+        snowCtx.globalAlpha = flAlpha * 0.85;
+        snowCtx.fillStyle = fg;
+        snowCtx.beginPath();
+        snowCtx.arc(fl.x, fl.y, curR, 0, Math.PI * 2);
+        snowCtx.fill();
+      }
+
       snowCtx.restore();
     }
 
@@ -2621,6 +2884,36 @@
       }
     }
   }, { passive: true });
+
+  // Double-click open night/dawn sky to launch a wish shooting star from that spot!
+  window.addEventListener("dblclick", (e) => {
+    if (REDUCED_MOTION || simSettings.skyTheme === "day" || isInteractiveTarget(e.target)) return;
+    if (e.target && e.target.closest && e.target.closest("article, .glass-card, .story-card, .story-epigraph, .story-timeline, .download-banner, .showcase-window, .faq-item, .site-footer, p, h1, h2, h3, li, td, th, code, pre")) {
+      return;
+    }
+    if (hitTestPenguin(e.clientX, e.clientY) || hitTestSceneryProp(e.clientX, e.clientY)) return;
+    if (window.getSelection) {
+      const sel = window.getSelection();
+      if (sel) sel.removeAllRanges();
+    }
+    const fromLeft = e.clientX < viewW * 0.62;
+    const angle = fromLeft ? (0.30 + Math.random() * 0.22) : (Math.PI - 0.30 - Math.random() * 0.22);
+    spawnShootingStar(true, {
+      x: e.clientX,
+      y: e.clientY,
+      fromLeft,
+      angle,
+      bolide: true
+    });
+    playChirp(820, 1420, 0.11);
+    for (let i = 0; i < Math.min(3, penguins.length); i++) {
+      showEmote(penguins[i], i === 0 ? "heart" : "sparkle", 1.5);
+    }
+    if (!skyWishToastShown) {
+      skyWishToastShown = true;
+      showSimToast("🌠 Make a wish! Double-click open sky anytime");
+    }
+  });
 
   window.addEventListener("pointerdown", (e) => {
     if (!simSettings.interactiveMouse || e.button !== 0 || isInteractiveTarget(e.target)) return;
@@ -4292,6 +4585,7 @@
     explodePenguin,
     togglePartyMode,
     triggerNootNoot,
+    spawnShootingStar,
     triggerStarShower,
     getSceneryHotspots: () => sceneryHotspots.slice(),
     setSkyTheme,
