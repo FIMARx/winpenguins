@@ -222,23 +222,112 @@
   }
 
   // ===========================
-  // Snow Engine
+  // Snow Engine (Multi-Depth Bokeh + Rotating 6-Point Crystalline Snowflakes)
   // ===========================
   let snowEnabled = true;
   const flakes = [];
-  const FLAKE_COUNT = REDUCED_MOTION ? 28 : (IS_INITIAL_MOBILE ? 30 : 90);
+  const FLAKE_COUNT = REDUCED_MOTION ? 32 : (IS_INITIAL_MOBILE ? 36 : 108);
+
+  // Pre-render silky bokeh snowball & delicate 6-arm crystalline snowflake stamps once for zero-overhead 240Hz rendering
+  function buildSnowSoftStamp() {
+    const c = document.createElement("canvas");
+    c.width = 24;
+    c.height = 24;
+    const g = c.getContext("2d");
+    const grad = g.createRadialGradient(12, 12, 0.8, 12, 12, 11.5);
+    grad.addColorStop(0, "rgba(255, 255, 255, 1)");
+    grad.addColorStop(0.38, "rgba(232, 246, 255, 0.88)");
+    grad.addColorStop(0.74, "rgba(182, 224, 255, 0.30)");
+    grad.addColorStop(1, "rgba(182, 224, 255, 0)");
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(12, 12, 11.5, 0, Math.PI * 2);
+    g.fill();
+    return c;
+  }
+
+  function buildSnowCrystalStamp() {
+    const c = document.createElement("canvas");
+    c.width = 28;
+    c.height = 28;
+    const g = c.getContext("2d");
+    g.translate(14, 14);
+    // Soft crystalline bloom
+    const glow = g.createRadialGradient(0, 0, 1, 0, 0, 13);
+    glow.addColorStop(0, "rgba(255, 255, 255, 0.92)");
+    glow.addColorStop(0.45, "rgba(202, 238, 255, 0.34)");
+    glow.addColorStop(1, "rgba(202, 238, 255, 0)");
+    g.fillStyle = glow;
+    g.beginPath();
+    g.arc(0, 0, 13, 0, Math.PI * 2);
+    g.fill();
+
+    // Crisp 6-arm symmetrical ice dendrite
+    g.strokeStyle = "rgba(246, 252, 255, 0.95)";
+    g.lineWidth = 1.15;
+    g.lineCap = "round";
+    for (let arm = 0; arm < 6; arm++) {
+      g.save();
+      g.rotate((Math.PI / 3) * arm);
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.lineTo(0, -10.5);
+      // Inner chevron barbs
+      g.moveTo(0, -5.2);
+      g.lineTo(-2.6, -7.4);
+      g.moveTo(0, -5.2);
+      g.lineTo(2.6, -7.4);
+      // Outer tiny barbs
+      g.moveTo(0, -8.0);
+      g.lineTo(-1.8, -9.6);
+      g.moveTo(0, -8.0);
+      g.lineTo(1.8, -9.6);
+      g.stroke();
+      g.restore();
+    }
+    g.fillStyle = "#ffffff";
+    g.beginPath();
+    g.arc(0, 0, 1.5, 0, Math.PI * 2);
+    g.fill();
+    return c;
+  }
+
+  const snowSoftStamp = buildSnowSoftStamp();
+  const snowCrystalStamp = buildSnowCrystalStamp();
 
   function createFlake(randomY) {
-    const depth = 0.35 + Math.random() * 0.95;
+    const roll = Math.random();
+    let kind = "bokeh";
+    let depth = 0.55;
+    if (roll < 0.44) {
+      kind = "dust";
+      depth = 0.16 + Math.random() * 0.32;
+    } else if (!IS_INITIAL_MOBILE && roll > 0.83) {
+      kind = "crystal";
+      depth = 0.78 + Math.random() * 0.30;
+    } else {
+      kind = "bokeh";
+      depth = 0.44 + Math.random() * 0.42;
+    }
     return {
+      kind,
+      depth,
       x: Math.random() * viewW,
-      y: randomY ? Math.random() * viewH : -10 - Math.random() * 40,
-      r: 1.1 + depth * 2.1,
-      vy: (18 + depth * 36) * (REDUCED_MOTION ? 0.45 : 1),
-      vx: -6 + Math.random() * 12,
+      y: randomY ? Math.random() * viewH : -14 - Math.random() * 44,
+      r: kind === "crystal"
+        ? (5.2 + Math.random() * 4.4)
+        : (kind === "bokeh" ? (2.4 + depth * 2.8) : (0.9 + depth * 1.4)),
+      vy: (14 + depth * 36) * (REDUCED_MOTION ? 0.42 : 1),
+      vx: -7 + Math.random() * 14,
       phase: Math.random() * Math.PI * 2,
-      freq: 0.6 + Math.random() * 1.1,
-      alpha: 0.25 + depth * 0.55
+      freq: 0.45 + Math.random() * 1.15,
+      rot: Math.random() * Math.PI * 2,
+      rotSpeed: (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.85),
+      twinklePhase: Math.random() * Math.PI * 2,
+      twinkleFreq: 1.8 + Math.random() * 3.4,
+      alpha: kind === "crystal"
+        ? (0.52 + Math.random() * 0.34)
+        : (kind === "bokeh" ? (0.32 + depth * 0.46) : (0.22 + depth * 0.38))
     };
   }
 
@@ -534,6 +623,8 @@
   let lanternBoosted = false;
   let iglooPulse = 0;
   let snowmanBounce = 0;
+  let campfireBoost = 0;
+  let fishHoleRipple = 0;
   let sceneryHotspots = [];
   const shootingStars = [];
   const starEmbers = [];
@@ -862,6 +953,8 @@
       hopVy: 0,
       petCooldown: 0,
       greetCooldown: 2 + Math.random() * 3,
+      royalSaluteCooldown: 0,
+      escortTimer: 0,
       chefFishTimer: 12 + Math.random() * 14,
       legendSparkAcc: 0,
       followTimer: 0,
@@ -1424,6 +1517,7 @@
 
   function stepPenguins(dt) {
     const floorY = getFloorY();
+    const legendKing = findLegendaryKing();
 
     for (let i = 0; i < penguins.length; i++) {
       const p = penguins[i];
@@ -1431,6 +1525,8 @@
       if (p.emoteTimer > 0) p.emoteTimer = Math.max(0, p.emoteTimer - dt);
       if (p.petCooldown > 0) p.petCooldown = Math.max(0, p.petCooldown - dt);
       if (p.greetCooldown > 0) p.greetCooldown = Math.max(0, p.greetCooldown - dt);
+      if (p.royalSaluteCooldown > 0) p.royalSaluteCooldown = Math.max(0, p.royalSaluteCooldown - dt);
+      if (p.escortTimer > 0) p.escortTimer = Math.max(0, p.escortTimer - dt);
       if (p.followTimer > 0) p.followTimer = Math.max(0, p.followTimer - dt);
       if (p.highlightTimer > 0) p.highlightTimer = Math.max(0, p.highlightTimer - dt);
       if (p.portalCooldown > 0) p.portalCooldown = Math.max(0, p.portalCooldown - dt);
@@ -1724,6 +1820,49 @@
         }
       }
 
+      // Royal Respect: every penguin bows, salutes with a golden crown, yields path & escorts the One Legendary King!
+      if (!p.isLegendary && legendKing && !targetFish) {
+        const kdx = legendKing.x - p.x;
+        const absKdx = Math.abs(kdx);
+        if (legendKing.state === "walker" && legendKing.surfaceId === p.surfaceId && absKdx < 130) {
+          if (p.royalSaluteCooldown <= 0) {
+            p.dir = kdx >= 0 ? 1 : 0;
+            p.pauseTimer = 0.72 + Math.random() * 0.4;
+            p.hopVy = -132;
+            p.mood = Math.min(50, p.mood + 18); // Even Grumpy penguins soften in awe of the Legendary King
+            p.royalSaluteCooldown = 8.5 + Math.random() * 5;
+            p.escortTimer = 4.6;
+            showEmote(p, "crown", 2.2);
+            spawnSparkles(p.x, p.y - p.size * 0.68, "#ffd866", 4);
+            continue;
+          }
+          // Yield royal right-of-way and march in a loyal escort procession behind King Pingu
+          if (p.escortTimer > 0) {
+            const walkingHeadOn = (p.dir === 1 && kdx > 0 && legendKing.dir === 0) ||
+              (p.dir === 0 && kdx < 0 && legendKing.dir === 1);
+            if (walkingHeadOn || absKdx < 68) {
+              p.dir = legendKing.dir;
+              moveSpeed = Math.min(moveSpeed, legendKing.baseSpeed * simSettings.speedScale * 0.94);
+            }
+          }
+        } else if (
+          legendKing.state === "floater" &&
+          absKdx < 145 &&
+          legendKing.y < p.y - 16 &&
+          legendKing.y > p.y - 165 &&
+          p.royalSaluteCooldown <= 0
+        ) {
+          // Subjects stop & look up in reverence as King Pingu descends from the sky
+          p.dir = kdx >= 0 ? 1 : 0;
+          p.pauseTimer = 0.6;
+          p.hopVy = -115;
+          p.royalSaluteCooldown = 6.5;
+          showEmote(p, "crown", 2.0);
+          spawnSparkles(p.x, p.y - p.size * 0.65, "#ffe082", 3);
+          continue;
+        }
+      }
+
       // Chef occasionally drops a surprise free Fish Snack right onto the ledge!
       if (p.role === "Chef" && !targetFish) {
         p.chefFishTimer -= dt;
@@ -1871,6 +2010,14 @@
     }
     if (snowmanBounce > 0) {
       snowmanBounce = Math.max(0, snowmanBounce - dt * 3.2);
+      sceneryDirty = true;
+    }
+    if (campfireBoost > 0) {
+      campfireBoost = Math.max(0, campfireBoost - dt * 0.65);
+      sceneryDirty = true;
+    }
+    if (fishHoleRipple > 0) {
+      fishHoleRipple = Math.max(0, fishHoleRipple - dt * 1.1);
       sceneryDirty = true;
     }
     for (let i = royalRings.length - 1; i >= 0; i--) {
@@ -2129,31 +2276,74 @@
 
     if (!snowEnabled) return;
 
-    const breeze = pointer.active ? Math.max(-22, Math.min(22, pointer.vx * 0.04)) : 0;
+    const sky = simSettings.skyTheme || "night";
+    const gust = Math.sin(nowSec * 0.28) * 14 + Math.sin(nowSec * 0.74) * 6;
+    const pointerBreeze = pointer.active ? Math.max(-28, Math.min(28, pointer.vx * 0.048)) : 0;
+    const ptrSpeed = pointer.active ? Math.hypot(pointer.vx, pointer.vy) : 0;
 
     for (let i = 0; i < flakes.length; i++) {
       const f = flakes[i];
-      f.y += f.vy * dt;
-      f.x += (f.vx + Math.sin(nowSec * f.freq + f.phase) * 14 + breeze) * dt;
+      const sway = Math.sin(nowSec * f.freq + f.phase) * (10 + f.depth * 14);
+      let swirlX = 0;
+      let swirlY = 0;
 
-      if (f.y > viewH + 8) {
+      // Subtle atmospheric cursor-wake swirl when sweeping the mouse through falling snow
+      if (!isCompactViewport && pointer.active && ptrSpeed > 35) {
+        const dx = f.x - pointer.x;
+        const dy = f.y - pointer.y;
+        const distSq = dx * dx + dy * dy;
+        if (distSq > 4 && distSq < 12100) {
+          const dist = Math.sqrt(distSq);
+          const push = (1 - dist / 110) * Math.min(85, ptrSpeed * 0.14) * f.depth;
+          swirlX = (dx / dist) * push + pointer.vx * 0.04 * (1 - dist / 110);
+          swirlY = (dy / dist) * push * 0.45;
+        }
+      }
+
+      f.y += (f.vy + swirlY) * dt;
+      f.x += (f.vx + sway + gust * (0.45 + f.depth * 0.65) + pointerBreeze * f.depth + swirlX) * dt;
+      f.rot += f.rotSpeed * dt;
+
+      if (f.y > viewH + 14) {
         flakes[i] = createFlake(false);
         continue;
       }
-      if (f.x < -12) f.x = viewW + 10;
-      if (f.x > viewW + 12) f.x = -10;
+      if (f.x < -18) f.x = viewW + 14;
+      if (f.x > viewW + 18) f.x = -14;
+
+      const twinkle = 0.74 + 0.26 * Math.sin(nowSec * f.twinkleFreq + f.twinklePhase);
+      const drawAlpha = Math.max(0.08, Math.min(0.96, f.alpha * twinkle));
 
       if (isCompactViewport) {
-        const s = Math.max(1.5, Math.min(3.2, f.r * 1.15));
-        snowCtx.fillStyle = `rgba(232, 245, 255, ${f.alpha.toFixed(2)})`;
-        snowCtx.fillRect(f.x - s * 0.5, f.y - s * 0.5, s, s);
+        const s = Math.max(1.6, Math.min(4.2, f.r * 1.1));
+        snowCtx.globalAlpha = drawAlpha;
+        snowCtx.drawImage(snowSoftStamp, f.x - s, f.y - s, s * 2, s * 2);
+      } else if (f.kind === "crystal") {
+        // Rotating 6-point crystalline hero snowflake catching moon/aurora light
+        const d = f.r * 2.1;
+        snowCtx.save();
+        snowCtx.translate(f.x, f.y);
+        snowCtx.rotate(f.rot);
+        snowCtx.globalAlpha = drawAlpha;
+        snowCtx.drawImage(snowCrystalStamp, -d * 0.5, -d * 0.5, d, d);
+        snowCtx.restore();
+      } else if (f.kind === "bokeh") {
+        // Soft glowing depth-of-field bokeh snowball
+        const d = f.r * 2.2;
+        snowCtx.globalAlpha = drawAlpha;
+        snowCtx.drawImage(snowSoftStamp, f.x - d * 0.5, f.y - d * 0.5, d, d);
       } else {
+        // Far Arctic ice-dust mote with faint sky-tinted starlight sparkle
+        snowCtx.globalAlpha = drawAlpha;
+        snowCtx.fillStyle = partyMode
+          ? (i % 3 === 0 ? "#b8fff0" : (i % 3 === 1 ? "#ffe9b8" : "#dceeff"))
+          : (sky === "dawn" ? "#ffeef6" : "#d8eeff");
         snowCtx.beginPath();
         snowCtx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        snowCtx.fillStyle = `rgba(232, 245, 255, ${f.alpha.toFixed(2)})`;
         snowCtx.fill();
       }
     }
+    snowCtx.globalAlpha = 1;
   }
 
   // ===========================
@@ -2291,6 +2481,18 @@
     g.arc(doorX, baseY, doorR * 0.86, Math.PI, 0, false);
     g.closePath();
     g.fill();
+
+    // Gentle curling frost chimney wisp rising from top of cozy igloo
+    const wispPhase = nowSec * 1.4;
+    for (let w = 0; w < 3; w++) {
+      const t = ((wispPhase + w * 0.33) % 1);
+      const wx = x - r * 0.14 + Math.sin(t * 4.5 + w) * 4 * scale;
+      const wy = baseY - r - 2 * scale - t * 22 * scale;
+      g.fillStyle = `rgba(220, 240, 255, ${((1 - t) * 0.28).toFixed(2)})`;
+      g.beginPath();
+      g.arc(wx, wy, (2.2 + t * 3.5) * scale, 0, Math.PI * 2);
+      g.fill();
+    }
     g.restore();
   }
 
@@ -2374,6 +2576,21 @@
     g.fillStyle = "#e84b5c";
     g.fillRect(x - 4.2 * s, baseY - 38 * s, 8.4 * s, 1.4 * s);
 
+    // Cute wooden twig arms
+    g.strokeStyle = "#5c3b28";
+    g.lineWidth = Math.max(1.2, 1.5 * s);
+    g.lineCap = "round";
+    g.beginPath();
+    g.moveTo(x - 6.5 * s, baseY - 21 * s);
+    g.lineTo(x - 14.5 * s, baseY - 25.5 * s);
+    g.moveTo(x - 11.5 * s, baseY - 23.8 * s);
+    g.lineTo(x - 13 * s, baseY - 28 * s);
+    g.moveTo(x + 6.5 * s, baseY - 21 * s);
+    g.lineTo(x + 14.5 * s, baseY - 25.5 * s);
+    g.moveTo(x + 11.5 * s, baseY - 23.8 * s);
+    g.lineTo(x + 13 * s, baseY - 28 * s);
+    g.stroke();
+
     // Eyes, buttons & carrot nose
     g.fillStyle = "#131b2b";
     g.beginPath();
@@ -2393,12 +2610,24 @@
     g.restore();
   }
 
-  function drawIceCrystals(g, x, baseY, scale) {
+  function drawIceCrystals(g, x, baseY, scale, nowSec = 0) {
     g.save();
+    // Soft pulsating crystalline Arctic glow halo
+    const cPulse = 0.72 + 0.28 * Math.sin(nowSec * 2.2 + x * 0.03);
+    const cGlow = g.createRadialGradient(x, baseY - 10 * scale, 1, x, baseY - 8 * scale, 26 * scale);
+    cGlow.addColorStop(0, partyMode
+      ? `rgba(110, 248, 212, ${(0.34 * cPulse).toFixed(2)})`
+      : `rgba(112, 216, 255, ${(0.30 * cPulse).toFixed(2)})`);
+    cGlow.addColorStop(1, "rgba(112, 216, 255, 0)");
+    g.fillStyle = cGlow;
+    g.beginPath();
+    g.arc(x, baseY - 8 * scale, 26 * scale, 0, Math.PI * 2);
+    g.fill();
+
     const shards = [
-      { dx: -7, h: 15, w: 5, c: "rgba(116, 206, 255, 0.45)" },
-      { dx: 0, h: 22, w: 6.5, c: "rgba(164, 228, 255, 0.56)" },
-      { dx: 7, h: 13, w: 4.5, c: "rgba(96, 186, 245, 0.42)" }
+      { dx: -7, h: 15, w: 5, c: "rgba(116, 206, 255, 0.52)" },
+      { dx: 0, h: 22, w: 6.5, c: "rgba(176, 234, 255, 0.68)" },
+      { dx: 7, h: 13, w: 4.5, c: "rgba(96, 186, 245, 0.48)" }
     ];
     for (let i = 0; i < shards.length; i++) {
       const sh = shards[i];
@@ -2414,6 +2643,260 @@
       g.lineTo(sx - shW, baseY - shH * 0.35);
       g.closePath();
       g.fill();
+      // Crisp specular ice ridge highlight
+      g.strokeStyle = "rgba(235, 250, 255, 0.55)";
+      g.lineWidth = 0.8;
+      g.beginPath();
+      g.moveTo(sx, baseY - shH);
+      g.lineTo(sx - shW * 0.15, baseY - 2);
+      g.stroke();
+    }
+    g.restore();
+  }
+
+  function drawSignpost(g, x, baseY) {
+    g.save();
+    // Timber post
+    g.fillStyle = "#4b3528";
+    g.fillRect(x - 2, baseY - 30, 4, 31);
+    // Pointed directional wooden plaque ("POLE")
+    g.fillStyle = "#6c4b36";
+    g.beginPath();
+    g.moveTo(x - 13, baseY - 26);
+    g.lineTo(x + 11, baseY - 26);
+    g.lineTo(x + 17, baseY - 21);
+    g.lineTo(x + 11, baseY - 16);
+    g.lineTo(x - 13, baseY - 16);
+    g.closePath();
+    g.fill();
+    g.strokeStyle = "rgba(24, 14, 8, 0.45)";
+    g.lineWidth = 0.8;
+    g.stroke();
+    // Tiny painted frost notches on board
+    g.fillStyle = "rgba(244, 240, 224, 0.72)";
+    g.fillRect(x - 9, baseY - 22, 9, 1.4);
+    g.fillRect(x - 9, baseY - 19.5, 6, 1.2);
+    // Cozy curved snow cap resting on top edge
+    g.fillStyle = "#e6f5ff";
+    g.beginPath();
+    g.moveTo(x - 13.5, baseY - 25.5);
+    g.quadraticCurveTo(x, baseY - 29.5, x + 12.5, baseY - 25.5);
+    g.lineTo(x + 11, baseY - 24);
+    g.lineTo(x - 13, baseY - 24);
+    g.closePath();
+    g.fill();
+    g.restore();
+  }
+
+  function drawCampfire(g, x, baseY, nowSec) {
+    g.save();
+    const boost = 1 + campfireBoost * 0.7;
+    const flicker = (0.86 + 0.14 * Math.sin(nowSec * 11.5) + 0.08 * Math.sin(nowSec * 19.2)) * boost;
+
+    // Warm golden campfire light pool onto the snow
+    const halo = g.createRadialGradient(x, baseY - 6, 2, x, baseY - 4, 48 * Math.min(1.4, boost));
+    halo.addColorStop(0, `rgba(255, 198, 92, ${(0.42 * Math.min(1.3, flicker)).toFixed(2)})`);
+    halo.addColorStop(0.45, `rgba(255, 134, 48, ${(0.18 * Math.min(1.3, flicker)).toFixed(2)})`);
+    halo.addColorStop(1, "rgba(255, 134, 48, 0)");
+    g.fillStyle = halo;
+    g.beginPath();
+    g.arc(x, baseY - 4, 48 * Math.min(1.4, boost), 0, Math.PI * 2);
+    g.fill();
+
+    // Crossed firewood logs
+    g.strokeStyle = "#4d2f1e";
+    g.lineWidth = 3.2;
+    g.lineCap = "round";
+    g.beginPath();
+    g.moveTo(x - 9, baseY - 1);
+    g.lineTo(x + 9, baseY - 5);
+    g.moveTo(x + 9, baseY - 1);
+    g.lineTo(x - 9, baseY - 5);
+    g.stroke();
+
+    // Dancing outer orange flame
+    const fH = (13 + Math.sin(nowSec * 14) * 2.2) * Math.min(1.35, boost);
+    const sway = Math.sin(nowSec * 10.5) * 1.8;
+    g.fillStyle = "rgba(255, 126, 38, 0.92)";
+    g.beginPath();
+    g.moveTo(x - 7, baseY - 3);
+    g.quadraticCurveTo(x - 6, baseY - 3 - fH * 0.65, x + sway, baseY - 3 - fH);
+    g.quadraticCurveTo(x + 6, baseY - 3 - fH * 0.65, x + 7, baseY - 3);
+    g.closePath();
+    g.fill();
+
+    // Bright golden inner tongue
+    g.fillStyle = "#ffe27a";
+    g.beginPath();
+    g.moveTo(x - 3.8, baseY - 3);
+    g.quadraticCurveTo(x - 3, baseY - 3 - fH * 0.48, x + sway * 0.6, baseY - 3 - fH * 0.72);
+    g.quadraticCurveTo(x + 3, baseY - 3 - fH * 0.48, x + 3.8, baseY - 3);
+    g.closePath();
+    g.fill();
+
+    // Ring of little frosted river stones
+    const stones = [-10, -5, 0, 5, 10];
+    for (let s = 0; s < stones.length; s++) {
+      g.fillStyle = s % 2 === 0 ? "#384c66" : "#4b617d";
+      g.beginPath();
+      g.ellipse(x + stones[s], baseY + 0.5, 3.3, 2.2, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+
+    // Tiny rising ember sparks above the flame
+    for (let e = 0; e < 3; e++) {
+      const et = ((nowSec * 0.85 + e * 0.34) % 1);
+      const ex = x + Math.sin(et * 6 + e * 2.2) * 5.5;
+      const ey = baseY - 12 - et * 20;
+      g.fillStyle = `rgba(255, 214, 118, ${((1 - et) * 0.85).toFixed(2)})`;
+      g.beginPath();
+      g.arc(ex, ey, 1.15, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.restore();
+  }
+
+  function drawFrozenPondAndFishing(g, x, floorY, nowSec) {
+    g.save();
+    // Glossy translucent glacier ice pond embedded smoothly inside the snowbank
+    const pondW = 76;
+    const pondH = 8.5;
+    const pondY = floorY + 5;
+    const iceGrad = g.createLinearGradient(x - pondW, pondY - pondH, x + pondW, pondY + pondH);
+    iceGrad.addColorStop(0, "rgba(126, 206, 248, 0.74)");
+    iceGrad.addColorStop(0.5, "rgba(176, 234, 255, 0.82)");
+    iceGrad.addColorStop(1, "rgba(92, 174, 228, 0.72)");
+    g.fillStyle = iceGrad;
+    g.beginPath();
+    g.ellipse(x, pondY, pondW, pondH, 0, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = "rgba(235, 250, 255, 0.65)";
+    g.lineWidth = 1;
+    g.stroke();
+
+    // Diagonal glass-ice specular gleam streaks
+    g.strokeStyle = "rgba(255, 255, 255, 0.45)";
+    g.lineWidth = 1.4;
+    g.beginPath();
+    g.moveTo(x - 42, pondY + 3);
+    g.lineTo(x - 28, pondY - 4);
+    g.moveTo(x + 18, pondY + 4);
+    g.lineTo(x + 34, pondY - 3);
+    g.stroke();
+
+    // Dark Arctic ice-fishing hole + interactive ripple ring
+    const holeX = x + 6;
+    const holeY = pondY - 0.5;
+    g.fillStyle = "#0a223e";
+    g.beginPath();
+    g.ellipse(holeX, holeY, 11.5, 3.8, 0, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = "rgba(176, 232, 255, 0.6)";
+    g.lineWidth = 1;
+    g.stroke();
+
+    if (fishHoleRipple > 0) {
+      const rp = 1 - fishHoleRipple;
+      g.strokeStyle = `rgba(186, 240, 255, ${(fishHoleRipple * 0.85).toFixed(2)})`;
+      g.lineWidth = 1.2;
+      g.beginPath();
+      g.ellipse(holeX, holeY, 11 + rp * 18, 3.5 + rp * 5, 0, 0, Math.PI * 2);
+      g.stroke();
+    }
+
+    // Little angled wooden fishing pole leaning from the snow rim + bobbing red/white float
+    const poleBaseX = x - 22;
+    const poleBaseY = floorY + 1;
+    const poleTipX = holeX - 2;
+    const poleTipY = floorY - 22 + Math.sin(nowSec * 2.4) * 1.1;
+    g.strokeStyle = "#6c4830";
+    g.lineWidth = 1.8;
+    g.lineCap = "round";
+    g.beginPath();
+    g.moveTo(poleBaseX, poleBaseY);
+    g.quadraticCurveTo(poleBaseX + 12, poleTipY - 2, poleTipX, poleTipY);
+    g.stroke();
+
+    // Fine fishing line down into the water hole
+    g.strokeStyle = "rgba(218, 242, 255, 0.65)";
+    g.lineWidth = 0.8;
+    g.beginPath();
+    g.moveTo(poleTipX, poleTipY);
+    g.lineTo(holeX, holeY);
+    g.stroke();
+
+    // Tiny bobber floating in the hole
+    const bobY = holeY + Math.sin(nowSec * 3.8) * 0.8;
+    g.fillStyle = "#ff5a5f";
+    g.beginPath();
+    g.arc(holeX, bobY - 1, 2.2, Math.PI, 0, false);
+    g.fill();
+    g.fillStyle = "#ffffff";
+    g.beginPath();
+    g.arc(holeX, bobY - 1, 2.2, 0, Math.PI, false);
+    g.fill();
+
+    // Cute miniature wooden fish bucket beside the pole
+    const bx = poleBaseX - 11;
+    const by = floorY + 1;
+    g.fillStyle = "#7c5338";
+    g.beginPath();
+    g.moveTo(bx - 5.5, by - 9);
+    g.lineTo(bx + 5.5, by - 9);
+    g.lineTo(bx + 4.3, by);
+    g.lineTo(bx - 4.3, by);
+    g.closePath();
+    g.fill();
+    // Little orange fish tail peeking out of the bucket!
+    g.fillStyle = "#ff9d3b";
+    g.beginPath();
+    g.moveTo(bx + 1, by - 9);
+    g.lineTo(bx + 5, by - 13);
+    g.lineTo(bx - 1, by - 13.5);
+    g.closePath();
+    g.fill();
+    g.restore();
+  }
+
+  function drawFairyFence(g, x1, x2, baseY, nowSec) {
+    g.save();
+    const posts = 3;
+    const postH = 18;
+    for (let p = 0; p < posts; p++) {
+      const px = x1 + ((x2 - x1) * p) / (posts - 1);
+      g.fillStyle = "#48352a";
+      g.fillRect(px - 1.8, baseY - postH, 3.6, postH + 1);
+      // Tiny snow cap atop each post
+      g.fillStyle = "#e4f4ff";
+      g.beginPath();
+      g.arc(px, baseY - postH, 2.5, Math.PI, 0, false);
+      g.fill();
+    }
+    // Delicate catenary string of twinkling warm fairy bulbs between posts
+    g.strokeStyle = "rgba(32, 46, 68, 0.72)";
+    g.lineWidth = 1;
+    for (let s = 0; s < posts - 1; s++) {
+      const ax = x1 + ((x2 - x1) * s) / (posts - 1);
+      const bx = x1 + ((x2 - x1) * (s + 1)) / (posts - 1);
+      const mx = (ax + bx) * 0.5;
+      const topY = baseY - postH + 3;
+      g.beginPath();
+      g.moveTo(ax, topY);
+      g.quadraticCurveTo(mx, topY + 7, bx, topY);
+      g.stroke();
+      for (let b = 1; b <= 4; b++) {
+        const t = b / 5;
+        const lx = (1 - t) * (1 - t) * ax + 2 * (1 - t) * t * mx + t * t * bx;
+        const ly = (1 - t) * (1 - t) * topY + 2 * (1 - t) * t * (topY + 7) + t * t * topY;
+        const tw = 0.62 + 0.38 * Math.sin(nowSec * (partyMode ? 7.2 : 2.6) + s * 2.3 + b * 1.4);
+        const col = partyMode
+          ? (b % 3 === 0 ? `rgba(76, 245, 198, ${tw.toFixed(2)})` : (b % 3 === 1 ? `rgba(255, 206, 98, ${tw.toFixed(2)})` : `rgba(196, 134, 255, ${tw.toFixed(2)})`))
+          : (b % 2 === 0 ? `rgba(255, 214, 118, ${tw.toFixed(2)})` : `rgba(148, 228, 255, ${tw.toFixed(2)})`);
+        g.fillStyle = col;
+        g.beginPath();
+        g.arc(lx, ly + 1, 1.8, 0, Math.PI * 2);
+        g.fill();
+      }
     }
     g.restore();
   }
@@ -2478,8 +2961,9 @@
       drawPineTree(g, viewW - 76, floorY + 2, 64, 34, nowSec + 3, false);
       drawSnowman(g, viewW - 118, floorY + 2, 0.92);
       spots.push({ kind: "snowman", x: viewW - 118, y: floorY - 22, r: 24 });
-      drawIceCrystals(g, viewW - 154, floorY + 2, 0.95);
-      spots.push({ kind: "crystal", x: viewW - 154, y: floorY - 10, r: 18 });
+      drawIceCrystals(g, viewW - 156, floorY + 2, 0.95, nowSec);
+      spots.push({ kind: "crystal", x: viewW - 156, y: floorY - 10, r: 18 });
+      drawFairyFence(g, viewW - 266, viewW - 182, floorY + 1, nowSec);
     } else if (mediumScreen) {
       drawPineTree(g, 32, floorY + 2, 66, 34, nowSec, true);
       spots.push({ kind: "pine", x: 32, y: floorY - 30, r: 24 });
@@ -2497,51 +2981,142 @@
       spots.push({ kind: "pine", x: viewW - 24, y: floorY - 22, r: 22 });
     }
 
-    // Subtle low ground details across the walking path (short saplings, frosted rocks & crystals)
-    if (viewW >= 620) {
+    // Hand-crafted Arctic shoreline village details along the walking path (low-profile so cards stay 100% readable)
+    if (viewW >= 720) {
+      const signX = Math.max(226, viewW * 0.21);
+      drawSignpost(g, signX, floorY + 1);
       drawSnowRock(g, viewW * 0.27, floorY + 2, 13, 8);
-      drawPineTree(g, viewW * 0.30, floorY + 2, 34, 19, nowSec + 0.5, false);
-      drawIceCrystals(g, viewW * 0.50, floorY + 2, 0.72);
-      spots.push({ kind: "crystal", x: viewW * 0.50, y: floorY - 8, r: 16 });
-      drawPineTree(g, viewW * 0.67, floorY + 2, 32, 18, nowSec + 1.5, false);
-      drawSnowRock(g, viewW * 0.70, floorY + 2, 11, 7);
-    }
-    sceneryHotspots = spots;
+      drawPineTree(g, viewW * 0.295, floorY + 2, 34, 19, nowSec + 0.5, false);
 
-    // 3. Sculpted frosted snow ground shelf where penguins stroll
+      // Glowing Arctic ice crystals & warm cozy campfire near center
+      drawIceCrystals(g, viewW * 0.495, floorY + 2, 0.85, nowSec + 1.2);
+      spots.push({ kind: "crystal", x: viewW * 0.495, y: floorY - 10, r: 18 });
+
+      const campX = viewW * 0.585;
+      drawCampfire(g, campX, floorY + 1, nowSec);
+      spots.push({ kind: "campfire", x: campX, y: floorY - 8, r: 24 });
+
+      drawPineTree(g, viewW * 0.67, floorY + 2, 36, 20, nowSec + 1.5, true);
+      drawSnowRock(g, viewW * 0.70, floorY + 2, 12, 7.5);
+    }
+
+    // 3. Sculpted multi-layer frosted snow ground shelf where penguins stroll
     const snowGrad = g.createLinearGradient(0, floorY - 5, 0, viewH);
     if (sky === "day") {
-      snowGrad.addColorStop(0, "rgba(244, 251, 255, 0.96)");
-      snowGrad.addColorStop(0.35, "rgba(214, 236, 252, 0.9)");
-      snowGrad.addColorStop(1, "rgba(170, 206, 238, 0.86)");
+      snowGrad.addColorStop(0, "rgba(246, 252, 255, 0.97)");
+      snowGrad.addColorStop(0.38, "rgba(212, 236, 252, 0.92)");
+      snowGrad.addColorStop(1, "rgba(162, 202, 236, 0.88)");
     } else if (sky === "dawn") {
-      snowGrad.addColorStop(0, "rgba(246, 236, 248, 0.9)");
-      snowGrad.addColorStop(0.35, "rgba(206, 198, 232, 0.8)");
-      snowGrad.addColorStop(1, "rgba(138, 138, 186, 0.74)");
+      snowGrad.addColorStop(0, "rgba(248, 238, 250, 0.92)");
+      snowGrad.addColorStop(0.38, "rgba(204, 194, 232, 0.84)");
+      snowGrad.addColorStop(1, "rgba(134, 134, 184, 0.78)");
     } else {
-      snowGrad.addColorStop(0, "rgba(228, 244, 255, 0.88)");
-      snowGrad.addColorStop(0.35, "rgba(186, 218, 246, 0.78)");
-      snowGrad.addColorStop(1, "rgba(128, 168, 214, 0.72)");
+      snowGrad.addColorStop(0, "rgba(232, 246, 255, 0.92)");
+      snowGrad.addColorStop(0.38, "rgba(182, 216, 246, 0.82)");
+      snowGrad.addColorStop(1, "rgba(120, 162, 210, 0.76)");
     }
 
     g.fillStyle = snowGrad;
     g.beginPath();
     g.moveTo(0, viewH);
     g.lineTo(0, floorY - 1);
-    g.bezierCurveTo(viewW * 0.2, floorY - 5, viewW * 0.35, floorY + 2, viewW * 0.5, floorY - 2);
-    g.bezierCurveTo(viewW * 0.68, floorY - 5, viewW * 0.85, floorY + 2, viewW, floorY - 2);
+    g.bezierCurveTo(viewW * 0.18, floorY - 5.5, viewW * 0.34, floorY + 2, viewW * 0.5, floorY - 2);
+    g.bezierCurveTo(viewW * 0.68, floorY - 5.5, viewW * 0.85, floorY + 2, viewW, floorY - 2);
     g.lineTo(viewW, viewH);
     g.closePath();
     g.fill();
 
-    // Crisp moonlit frost rim across the snow surface
-    g.strokeStyle = "rgba(245, 252, 255, 0.65)";
-    g.lineWidth = 1.25;
+    // Soft sculpted snowdrift shadow troughs across the foreground floor for rich depth
+    g.fillStyle = sky === "day" ? "rgba(132, 178, 218, 0.24)" : "rgba(54, 92, 142, 0.22)";
+    g.beginPath();
+    g.moveTo(0, viewH);
+    g.lineTo(0, floorY + 7);
+    g.bezierCurveTo(viewW * 0.24, floorY + 2, viewW * 0.44, floorY + 11, viewW * 0.64, floorY + 4);
+    g.bezierCurveTo(viewW * 0.80, floorY + 0, viewW * 0.92, floorY + 9, viewW, floorY + 5);
+    g.lineTo(viewW, viewH);
+    g.closePath();
+    g.fill();
+
+    // Embedded glossy Frozen Arctic Pond & clickable Ice-Fishing Hole right inside the snowbank!
+    if (viewW >= 720) {
+      const pondX = viewW * 0.39;
+      drawFrozenPondAndFishing(g, pondX, floorY, nowSec);
+      spots.push({ kind: "fishhole", x: pondX + 4, y: floorY - 4, r: 28 });
+    }
+    sceneryHotspots = spots;
+
+    // Warm golden light pools reflected onto the snow under lanterns, igloo & campfire
+    if (sky !== "day" && wideDesktop) {
+      const warmPools = [
+        { x: 134, r: 44, a: 0.20 },
+        { x: 184, r: 48, a: lanternBoosted ? 0.34 : 0.22 },
+        { x: viewW * 0.585, r: 50, a: 0.26 + campfireBoost * 0.14 }
+      ];
+      for (let wp = 0; wp < warmPools.length; wp++) {
+        const pool = warmPools[wp];
+        const pg = g.createRadialGradient(pool.x, floorY + 3, 2, pool.x, floorY + 3, pool.r);
+        pg.addColorStop(0, `rgba(255, 198, 96, ${pool.a.toFixed(2)})`);
+        pg.addColorStop(1, "rgba(255, 198, 96, 0)");
+        g.fillStyle = pg;
+        g.beginPath();
+        g.ellipse(pool.x, floorY + 4, pool.r, 8.5, 0, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+
+    // Dainty penguin footprints pressed softly along the snow walking trail
+    if (viewW >= 540) {
+      g.fillStyle = sky === "day" ? "rgba(116, 162, 206, 0.32)" : "rgba(74, 114, 164, 0.34)";
+      const steps = Math.floor(viewW / 68);
+      for (let st = 1; st < steps; st++) {
+        const fx = st * 68 + ((st * 19) % 23) - 10;
+        // Skip footprints inside the frozen pond patch
+        if (viewW >= 720 && Math.abs(fx - viewW * 0.39) < 82) continue;
+        const fy = floorY + 3.5 + (st % 2 === 0 ? -1.4 : 2.1);
+        g.beginPath();
+        g.ellipse(fx, fy, 3.1, 1.35, st % 2 === 0 ? -0.18 : 0.18, 0, Math.PI * 2);
+        g.fill();
+        g.beginPath();
+        g.ellipse(fx + 5.5, fy + 1.1, 2.9, 1.3, st % 2 === 0 ? 0.15 : -0.15, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+
+    // Crisp moonlit / aurora-tinted frost rim across the snow ridge
+    const rimGrad = g.createLinearGradient(0, floorY, viewW, floorY);
+    if (partyMode) {
+      rimGrad.addColorStop(0, "rgba(134, 255, 224, 0.88)");
+      rimGrad.addColorStop(0.5, "rgba(196, 232, 255, 0.92)");
+      rimGrad.addColorStop(1, "rgba(222, 176, 255, 0.88)");
+    } else if (sky === "dawn") {
+      rimGrad.addColorStop(0, "rgba(255, 228, 232, 0.82)");
+      rimGrad.addColorStop(0.5, "rgba(255, 244, 236, 0.88)");
+      rimGrad.addColorStop(1, "rgba(232, 218, 255, 0.82)");
+    } else {
+      rimGrad.addColorStop(0, "rgba(226, 248, 255, 0.78)");
+      rimGrad.addColorStop(0.5, "rgba(252, 255, 255, 0.92)");
+      rimGrad.addColorStop(1, "rgba(202, 238, 255, 0.78)");
+    }
+    g.strokeStyle = rimGrad;
+    g.lineWidth = 1.6;
     g.beginPath();
     g.moveTo(0, floorY - 1);
-    g.bezierCurveTo(viewW * 0.2, floorY - 5, viewW * 0.35, floorY + 2, viewW * 0.5, floorY - 2);
-    g.bezierCurveTo(viewW * 0.68, floorY - 5, viewW * 0.85, floorY + 2, viewW, floorY - 2);
+    g.bezierCurveTo(viewW * 0.18, floorY - 5.5, viewW * 0.34, floorY + 2, viewW * 0.5, floorY - 2);
+    g.bezierCurveTo(viewW * 0.68, floorY - 5.5, viewW * 0.85, floorY + 2, viewW, floorY - 2);
     g.stroke();
+
+    // Twinkling microscopic diamond frost glints catching starlight on the snow surface!
+    const glintCount = isCompactViewport ? 7 : 18;
+    for (let gl = 0; gl < glintCount; gl++) {
+      const gx = ((gl * 137.5) % Math.max(200, viewW - 40)) + 20;
+      const gy = floorY + 1 + ((gl * 43) % 9);
+      const pulse = Math.pow((Math.sin(nowSec * 2.4 + gl * 1.9) + 1) * 0.5, 3.2);
+      if (pulse < 0.22) continue;
+      const len = 2.4 + pulse * 3.2;
+      g.fillStyle = `rgba(255, 255, 255, ${(pulse * 0.92).toFixed(2)})`;
+      g.fillRect(gx - len * 0.5, gy - 0.45, len, 0.9);
+      g.fillRect(gx - 0.45, gy - len * 0.5, 0.9, len);
+    }
   }
 
   function drawEmote(p, cx, topY) {
@@ -2586,6 +3161,30 @@
       ctx.fillStyle = "#5eead4";
       ctx.font = "700 15px 'Segoe UI', sans-serif";
       ctx.fillText("♪", cx, y);
+    } else if (p.emote === "crown") {
+      // Gleaming miniature golden royal salute crown!
+      ctx.shadowColor = "rgba(255, 206, 72, 0.78)";
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = "#ffd658";
+      ctx.strokeStyle = "#9c630e";
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(cx - 7.5, y + 4);
+      ctx.lineTo(cx - 8.5, y - 3.5);
+      ctx.lineTo(cx - 3.5, y + 0.2);
+      ctx.lineTo(cx, y - 5.8);
+      ctx.lineTo(cx + 3.5, y + 0.2);
+      ctx.lineTo(cx + 8.5, y - 3.5);
+      ctx.lineTo(cx + 7.5, y + 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Tiny crimson jewel in crown center
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#ff4d6d";
+      ctx.beginPath();
+      ctx.arc(cx, y + 1.2, 1.5, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.restore();
   }
@@ -3106,7 +3705,11 @@
       sceneryDirty = true;
       const cozyRoles = ["Sleepy", "Baby", "Santa"];
       const role = cozyRoles[iglooSpawnIdx++ % cozyRoles.length];
-      if (penguins.length >= MAX_PENGUINS) penguins.shift();
+      if (penguins.length >= MAX_PENGUINS) {
+        const evIdx = penguins.findIndex((x) => !x.isLegendary);
+        if (evIdx >= 0) penguins.splice(evIdx, 1);
+        else penguins.shift();
+      }
       const p = createPenguin({
         role,
         rolePinned: true,
@@ -3166,6 +3769,28 @@
       spawnSparkles(prop.x, prop.y - 8, "#8be2ff", 11);
       playChirp(880, 1420, 0.11);
       showSimToast("💎 Arctic ice crystal chime!");
+    } else if (prop.kind === "fishhole") {
+      fishHoleRipple = 1.0;
+      sceneryDirty = true;
+      spawnSparkles(prop.x, floorY - 4, "#9ce8ff", 12);
+      dropFish(prop.x + (-18 + Math.random() * 36), Math.max(topbarSafeY + 20, floorY - 78));
+      playChirp(520, 1020, 0.11);
+      showSimToast("🎣 Reeled in a fresh Arctic Fish Snack!");
+    } else if (prop.kind === "campfire") {
+      campfireBoost = 1.0;
+      sceneryDirty = true;
+      spawnSparkles(prop.x, floorY - 12, "#ffaa3c", 14);
+      spawnSparkles(prop.x, floorY - 16, "#ffe47a", 8);
+      for (let i = 0; i < penguins.length; i++) {
+        const p = penguins[i];
+        if (p.surfaceId === -1 && Math.abs(p.x - prop.x) < 260) {
+          p.mood = Math.min(50, p.mood + 14);
+          p.hopVy = -105;
+          showEmote(p, "heart", 1.8);
+        }
+      }
+      playChirp(380, 620, 0.11);
+      showSimToast("🔥 Stoked the Arctic campfire — cozy colony!");
     }
   }
 
