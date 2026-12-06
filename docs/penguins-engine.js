@@ -274,9 +274,71 @@
     return { ...src, enabledCrew: { ...src.enabledCrew } };
   }
 
+  const PREFS_STORAGE_KEY = "winpenguins_site_prefs_v1";
+
+  function loadSavedPrefs() {
+    try {
+      const raw = window.localStorage.getItem(PREFS_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") return null;
+      const out = {};
+      if (parsed.skyTheme === "night" || parsed.skyTheme === "dawn" || parsed.skyTheme === "day") {
+        out.skyTheme = parsed.skyTheme;
+      }
+      if (typeof parsed.enableSnow === "boolean") {
+        out.enableSnow = parsed.enableSnow;
+      }
+      if (parsed.themeStyle === "SmoothHD" || parsed.themeStyle === "Classic") {
+        out.themeStyle = parsed.themeStyle;
+      }
+      return out;
+    } catch {
+      return null;
+    }
+  }
+
+  function savePrefs() {
+    try {
+      window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify({
+        skyTheme: simSettings.skyTheme,
+        enableSnow: simSettings.enableSnow,
+        themeStyle: simSettings.themeStyle
+      }));
+    } catch {
+      // Storage unavailable (private mode / quota)
+    }
+  }
+
+  function clearSavedPrefs() {
+    try {
+      window.localStorage.removeItem(PREFS_STORAGE_KEY);
+    } catch {
+      // Ignore
+    }
+  }
+
   let simSettings = cloneSettings(DEFAULT_SETTINGS);
+  const savedPrefs = loadSavedPrefs();
+  if (savedPrefs) {
+    Object.assign(simSettings, savedPrefs);
+  }
+  snowEnabled = Boolean(simSettings.enableSnow);
   document.documentElement.dataset.sky = simSettings.skyTheme;
   const listeners = new Set();
+  let openContextMenuForPenguin = null;
+
+  let simToastTimer = null;
+  function showSimToast(message) {
+    const toast = document.getElementById("sim-toast");
+    if (!toast) return;
+    toast.textContent = message;
+    toast.classList.add("is-visible");
+    if (simToastTimer) window.clearTimeout(simToastTimer);
+    simToastTimer = window.setTimeout(() => {
+      toast.classList.remove("is-visible");
+    }, 1700);
+  }
 
   function notifyChange() {
     listeners.forEach((fn) => {
@@ -2052,6 +2114,22 @@
     ));
   }
 
+  const touchHold = {
+    timer: null,
+    penguin: null,
+    startX: 0,
+    startY: 0,
+    fired: false
+  };
+
+  function cancelTouchHold() {
+    if (touchHold.timer) {
+      window.clearTimeout(touchHold.timer);
+      touchHold.timer = null;
+    }
+    touchHold.penguin = null;
+  }
+
   function hitTestPenguin(x, y) {
     for (let i = penguins.length - 1; i >= 0; i--) {
       const p = penguins[i];
@@ -2077,6 +2155,12 @@
     pointer.x = nx;
     pointer.y = ny;
     pointer.active = true;
+
+    if (touchHold.timer) {
+      if (Math.hypot(nx - touchHold.startX, ny - touchHold.startY) > 10) {
+        cancelTouchHold();
+      }
+    }
 
     if (pointer.draggedPenguin) {
       document.body.style.cursor = "grabbing";
@@ -2124,20 +2208,25 @@
     const hit = hitTestPenguin(e.clientX, e.clientY);
     if (!hit) return;
 
-    // On touch screens, give tapped penguins an instant playful hop without blocking vertical page scrolling!
+    // On touch screens, quick tap hops playfully (without blocking scroll) while a 450ms long-press opens the Fluent penguin menu!
     if (e.pointerType === "touch") {
-      hit.hopVy = -165;
-      hit.highlightTimer = 2.6;
-      if (simSettings.enablePersonalities && hit.temperament === "Grumpy") {
-        hit.mood = Math.max(-45, hit.mood - 8);
-        showEmote(hit, "angry", 1.5);
-        playChirp(250, 180, 0.09);
-      } else {
-        hit.mood = Math.min(50, hit.mood + 10);
-        showEmote(hit, hit.temperament === "Cuddly" ? "heart" : "sparkle", 1.5);
-        spawnSparkles(hit.x, hit.y - hit.size * 0.6, "#74d3ff", 5);
-        playChirp(580, 880, 0.08);
-      }
+      cancelTouchHold();
+      touchHold.penguin = hit;
+      touchHold.startX = e.clientX;
+      touchHold.startY = e.clientY;
+      touchHold.fired = false;
+      touchHold.timer = window.setTimeout(() => {
+        touchHold.timer = null;
+        if (!touchHold.penguin) return;
+        touchHold.fired = true;
+        if (typeof navigator.vibrate === "function") {
+          try { navigator.vibrate(18); } catch { /* ignore */ }
+        }
+        if (typeof openContextMenuForPenguin === "function") {
+          openContextMenuForPenguin(touchHold.penguin, touchHold.startX, touchHold.startY);
+        }
+        touchHold.penguin = null;
+      }, 450);
       return;
     }
 
@@ -2156,6 +2245,27 @@
   });
 
   window.addEventListener("pointerup", (e) => {
+    if (e.pointerType === "touch") {
+      const heldPenguin = touchHold.penguin;
+      const didFireMenu = touchHold.fired;
+      cancelTouchHold();
+      if (heldPenguin && !didFireMenu && Math.hypot(e.clientX - touchHold.startX, e.clientY - touchHold.startY) <= 12) {
+        heldPenguin.hopVy = -165;
+        heldPenguin.highlightTimer = 2.6;
+        if (simSettings.enablePersonalities && heldPenguin.temperament === "Grumpy") {
+          heldPenguin.mood = Math.max(-45, heldPenguin.mood - 8);
+          showEmote(heldPenguin, "angry", 1.5);
+          playChirp(250, 180, 0.09);
+        } else {
+          heldPenguin.mood = Math.min(50, heldPenguin.mood + 10);
+          showEmote(heldPenguin, heldPenguin.temperament === "Cuddly" ? "heart" : "sparkle", 1.5);
+          spawnSparkles(heldPenguin.x, heldPenguin.y - heldPenguin.size * 0.6, "#74d3ff", 5);
+          playChirp(580, 880, 0.08);
+        }
+      }
+      return;
+    }
+
     const p = pointer.draggedPenguin;
     pointer.down = false;
     pointer.draggedPenguin = null;
@@ -2194,6 +2304,8 @@
       }
     }
   });
+
+  window.addEventListener("pointercancel", cancelTouchHold, { passive: true });
 
   window.addEventListener("pointerleave", () => {
     pointer.active = false;
@@ -2282,9 +2394,9 @@
         if (optionsPanel) optionsPanel.classList.toggle("is-visible", isOptions);
         if (showcaseBody) showcaseBody.classList.toggle("is-options-mode", isOptions);
         if (showcaseFooter) {
-          showcaseFooter.textContent = isOptions
+          showcaseFooter.innerHTML = isOptions
             ? "Live Interactive Demo — tweak any slider, preset, or Colony Roster entry to control the penguins roaming this page!"
-            : "Look up — penguins on this page land right on this window bar. Try petting, clicking, or dragging one!";
+            : "Click inside the preview to drop a Fish Snack, or pet, drag, right-click (long-press on mobile) any penguin. Keys: <code>F</code> Fish · <code>T</code> Trampoline · <code>P</code> Portals · <code>S</code> Snow · <code>Space</code> Pause";
         }
         if (isOptions) notifyChange();
       });
@@ -2469,6 +2581,509 @@
     wireChangelogModal();
     wireCharacterGenerator();
     wireContextMenu();
+    wireKeyboardShortcuts();
+    wireDesktopDemoCanvas();
+  }
+
+  // ===========================
+  // Desktop Keyboard Shortcuts (F=Fish, T=Trampoline, P=Portals, S=Snow, Space=Pause)
+  // ===========================
+  function wireKeyboardShortcuts() {
+    window.addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const modal = document.getElementById("changelog-modal");
+      if (modal && modal.classList.contains("is-open")) return;
+      const tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : "";
+      if (tag === "input" || tag === "textarea" || tag === "select" || (e.target && e.target.isContentEditable)) {
+        return;
+      }
+
+      const key = e.key.toLowerCase();
+      if (key === "f") {
+        dropFish(100 + Math.random() * Math.max(120, viewW - 200), Math.max(90, viewH * 0.25));
+        showSimToast("🐟 Dropped Fish Snack (F)");
+      } else if (key === "t") {
+        dropTrampoline(120 + Math.random() * Math.max(120, viewW - 240), Math.max(120, viewH * 0.42));
+        showSimToast("🟢 Dropped Trampoline (T)");
+      } else if (key === "p") {
+        spawnPortals();
+        showSimToast("🌀 Opened Twin Portals (P)");
+      } else if (key === "s") {
+        applySettings({ enableSnow: !simSettings.enableSnow });
+        showSimToast(simSettings.enableSnow ? "❄️ Falling Snow ON (S)" : "❄️ Falling Snow OFF (S)");
+      } else if (e.code === "Space" && tag !== "button" && tag !== "a" && tag !== "summary") {
+        e.preventDefault();
+        applySettings({ paused: !simSettings.paused });
+        showSimToast(simSettings.paused ? "⏸ Colony Paused (Space)" : "▶ Colony Resumed (Space)");
+      }
+    });
+  }
+
+  // ===========================
+  // Live Animated Windows 11 Desktop Overlay Preview Canvas
+  // ===========================
+  function wireDesktopDemoCanvas() {
+    const canvas = document.getElementById("desktop-demo-canvas");
+    const toggleBtn = document.getElementById("btn-demo-play");
+    const optionsPanel = document.getElementById("fluent-options-panel");
+    if (!canvas) return;
+
+    const dCtx = canvas.getContext("2d");
+    if (!dCtx) return;
+
+    const W = 800;
+    const H = 450;
+    canvas.width = W;
+    canvas.height = H;
+
+    // Virtual Windows 11 surfaces inside the 800x450 preview
+    const CODE_WIN = { x: 60, y: 86, w: 368, h: 256 };
+    const LIGHT_WIN = { x: 484, y: 150, w: 266, h: 196 };
+    const TASKBAR_Y = 418;
+    const PORTAL_A = { x: 96, y: CODE_WIN.y, surf: "code", color: "#38c0ff" };
+    const PORTAL_B = { x: 696, y: LIGHT_WIN.y, surf: "light", color: "#ff8c3a" };
+    const TRAMP = { x: 608, y: LIGHT_WIN.y, compress: 0 };
+
+    const demoFlakes = Array.from({ length: 34 }, () => ({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      r: 1 + Math.random() * 1.6,
+      vy: 16 + Math.random() * 24,
+      phase: Math.random() * Math.PI * 2
+    }));
+
+    const demoSparks = [];
+    let demoFish = { x: 224, y: CODE_WIN.y, active: true, respawn: 0 };
+
+    function demoSpark(x, y, color, n = 6) {
+      for (let i = 0; i < n; i++) {
+        const a = (Math.PI * 2 * i) / n + Math.random() * 0.4;
+        const s = 22 + Math.random() * 38;
+        demoSparks.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 16, life: 0.55, color });
+      }
+    }
+
+    const actors = [
+      { role: "King", name: "Mochi · Cuddly", moodColor: "#ff6296", surf: "code", x: 145, y: CODE_WIN.y, dir: 1, spd: 32, frame: 0, state: "walk", vy: 0, vx: 0, cd: 0, emote: "heart", emoteT: 2.2 },
+      { role: "Chef", name: null, surf: "code", x: 268, y: CODE_WIN.y, dir: 0, spd: 35, frame: 2, state: "walk", vy: 0, vx: 0, cd: 0, emote: null, emoteT: 0 },
+      { role: "DJ", name: null, surf: "code", x: 358, y: CODE_WIN.y, dir: 0, spd: 38, frame: 5, state: "walk", vy: 0, vx: 0, cd: 0, emote: "sparkle", emoteT: 1.5 },
+      { role: "Baby", name: null, surf: "light", x: 526, y: LIGHT_WIN.y, dir: 1, spd: 40, frame: 1, state: "walk", vy: 0, vx: 0, cd: 0, emote: null, emoteT: 0 },
+      { role: "Sleepy", name: "Kipper · Grumpy", moodColor: "#ff635b", surf: "light", x: 646, y: LIGHT_WIN.y, dir: 0, spd: 26, frame: 3, state: "walk", vy: 0, vx: 0, cd: 1.5, emote: "zzz", emoteT: 2.5 },
+      { role: "Santa", name: null, surf: "taskbar", x: 120, y: TASKBAR_Y, dir: 1, spd: 34, frame: 4, state: "walk", vy: 0, vx: 0, cd: 0, emote: null, emoteT: 0 },
+      { role: "DJ", name: null, surf: "taskbar", x: 340, y: TASKBAR_Y, dir: 0, spd: 36, frame: 0, state: "walk", vy: 0, vx: 0, cd: 0, emote: null, emoteT: 0 },
+      { role: "King", name: null, surf: "taskbar", x: 560, y: TASKBAR_Y, dir: 1, spd: 30, frame: 6, state: "walk", vy: 0, vx: 0, cd: 0, emote: null, emoteT: 0 },
+      { role: "Chef", name: null, surf: "taskbar", x: 684, y: TASKBAR_Y, dir: 0, spd: 32, frame: 2, state: "walk", vy: 0, vx: 0, cd: 0, emote: null, emoteT: 0 },
+      { role: "Normal", name: null, surf: null, x: 545, y: 26, dir: 1, spd: 28, frame: 0, state: "float", vy: 34, vx: 0, cd: 0, emote: null, emoteT: 0 },
+      { role: "Sleepy", name: null, surf: "climbCode", x: CODE_WIN.x + CODE_WIN.w + 8, y: CODE_WIN.y + 170, dir: 0, spd: 28, frame: 1, state: "climb", vy: 0, vx: 0, cd: 0, emote: null, emoteT: 0 }
+    ];
+
+    let userPaused = REDUCED_MOTION;
+    let inView = true;
+
+    function syncPlayState() {
+      const running = !userPaused;
+      canvas.classList.toggle("is-live", running);
+      if (toggleBtn) {
+        toggleBtn.textContent = running ? "⏸ Live" : "▶ Play Demo";
+        toggleBtn.setAttribute("aria-pressed", running ? "true" : "false");
+      }
+    }
+
+    if (toggleBtn) {
+      toggleBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        userPaused = !userPaused;
+        syncPlayState();
+      });
+    }
+
+    // Click inside the live Windows 11 desktop preview to drop a Fish Snack right there!
+    canvas.addEventListener("click", (e) => {
+      if (userPaused) return;
+      const rect = canvas.getBoundingClientRect();
+      const lx = ((e.clientX - rect.left) / rect.width) * W;
+      const ly = ((e.clientY - rect.top) / rect.height) * H;
+      if (lx >= CODE_WIN.x + 14 && lx <= CODE_WIN.x + CODE_WIN.w - 14 && ly <= CODE_WIN.y + 110) {
+        demoFish = { x: lx, y: CODE_WIN.y, active: true, respawn: 0 };
+      } else if (lx >= LIGHT_WIN.x + 14 && lx <= LIGHT_WIN.x + LIGHT_WIN.w - 14 && ly <= LIGHT_WIN.y + 110) {
+        demoFish = { x: lx, y: LIGHT_WIN.y, active: true, respawn: 0 };
+      } else {
+        demoFish = { x: Math.max(40, Math.min(W - 40, lx)), y: TASKBAR_Y, active: true, respawn: 0 };
+      }
+      demoSpark(demoFish.x, demoFish.y - 6, "#ffab42", 6);
+      playChirp(540, 820, 0.06);
+    });
+
+    if (typeof IntersectionObserver !== "undefined") {
+      new IntersectionObserver((entries) => {
+        inView = Boolean(entries[0] && entries[0].isIntersecting);
+      }, { rootMargin: "100px" }).observe(canvas);
+    }
+
+    syncPlayState();
+    let lastDemoTs = performance.now();
+
+    function stepDemo(dt, nowSec) {
+      if (TRAMP.compress > 0) TRAMP.compress = Math.max(0, TRAMP.compress - dt * 5);
+      if (!demoFish.active) {
+        demoFish.respawn -= dt;
+        if (demoFish.respawn <= 0) {
+          demoFish = { x: 175 + Math.random() * 160, y: CODE_WIN.y, active: true, respawn: 0 };
+        }
+      }
+
+      for (let i = 0; i < demoFlakes.length; i++) {
+        const f = demoFlakes[i];
+        f.y += f.vy * dt;
+        f.x += Math.sin(nowSec * 1.1 + f.phase) * 9 * dt;
+        if (f.y > H) { f.y = -4; f.x = Math.random() * W; }
+      }
+
+      for (let i = demoSparks.length - 1; i >= 0; i--) {
+        const sp = demoSparks[i];
+        sp.life -= dt;
+        if (sp.life <= 0) { demoSparks.splice(i, 1); continue; }
+        sp.vy += 80 * dt;
+        sp.x += sp.vx * dt;
+        sp.y += sp.vy * dt;
+      }
+
+      for (let i = 0; i < actors.length; i++) {
+        const a = actors[i];
+        if (a.cd > 0) a.cd = Math.max(0, a.cd - dt);
+        if (a.emoteT > 0) a.emoteT = Math.max(0, a.emoteT - dt);
+
+        if (a.state === "float") {
+          a.frame = (a.frame + dt * 11) % 8;
+          a.y += a.vy * dt;
+          a.x += Math.sin(nowSec * 2 + i) * 14 * dt;
+          if (a.y >= LIGHT_WIN.y && a.x >= LIGHT_WIN.x + 18 && a.x <= LIGHT_WIN.x + LIGHT_WIN.w - 18 && a.y <= LIGHT_WIN.y + 18) {
+            a.y = LIGHT_WIN.y;
+            a.state = "walk";
+            a.surf = "light";
+          } else if (a.y >= TASKBAR_Y) {
+            a.y = 14;
+            a.x = 460 + Math.random() * 260;
+          }
+          continue;
+        }
+
+        if (a.state === "climb") {
+          a.frame = (a.frame + dt * 9) % 8;
+          a.y -= a.spd * dt;
+          if (a.y <= CODE_WIN.y) {
+            a.y = CODE_WIN.y + 215;
+          }
+          continue;
+        }
+
+        if (a.state === "bounce") {
+          a.frame = (a.frame + dt * 15) % 8;
+          a.vy += 380 * dt;
+          a.x += a.vx * dt;
+          a.y += a.vy * dt;
+          if (a.vy > 0 && a.y >= LIGHT_WIN.y && a.x >= LIGHT_WIN.x + 14 && a.x <= LIGHT_WIN.x + LIGHT_WIN.w - 14) {
+            a.y = LIGHT_WIN.y;
+            a.state = "walk";
+            a.surf = "light";
+          } else if (a.y >= TASKBAR_Y) {
+            a.y = TASKBAR_Y;
+            a.state = "walk";
+            a.surf = "taskbar";
+          }
+          continue;
+        }
+
+        // Walk state
+        let minX = 32;
+        let maxX = W - 32;
+        let spd = a.spd;
+        if (a.surf === "code") {
+          minX = CODE_WIN.x + 16;
+          maxX = CODE_WIN.x + CODE_WIN.w - 16;
+          a.y = CODE_WIN.y;
+        } else if (a.surf === "light") {
+          minX = LIGHT_WIN.x + 16;
+          maxX = LIGHT_WIN.x + LIGHT_WIN.w - 16;
+          a.y = LIGHT_WIN.y;
+        } else {
+          a.y = TASKBAR_Y;
+        }
+
+        // Chase fish on same ledge
+        if (demoFish.active && Math.abs(demoFish.y - a.y) < 10) {
+          a.dir = demoFish.x >= a.x ? 1 : 0;
+          spd *= 1.5;
+          if (Math.abs(demoFish.x - a.x) < 14) {
+            demoFish.active = false;
+            demoFish.respawn = 4.5;
+            a.emote = "heart";
+            a.emoteT = 2.0;
+            demoSpark(a.x, a.y - 22, "#ffab42", 8);
+          }
+        }
+
+        a.x += (a.dir === 1 ? 1 : -1) * spd * dt;
+        a.frame = (a.frame + dt * (8 * (spd / 32))) % 8;
+
+        // Trampoline bounce on light window
+        if (a.surf === "light" && Math.abs(a.x - TRAMP.x) < 18 && a.cd <= 0) {
+          TRAMP.compress = 1;
+          a.state = "bounce";
+          a.vy = -210;
+          a.vx = (a.dir === 1 ? 1 : -1) * 48;
+          a.cd = 2.2;
+          a.emote = "sparkle";
+          a.emoteT = 1.6;
+          demoSpark(TRAMP.x, TRAMP.y - 6, "#4ce8a2", 6);
+          continue;
+        }
+
+        // Twin Portal warp between Code Window & Light Window
+        if (a.cd <= 0) {
+          if (a.surf === "code" && Math.abs(a.x - PORTAL_A.x) < 12) {
+            demoSpark(PORTAL_A.x, PORTAL_A.y - 18, PORTAL_A.color, 7);
+            a.surf = "light";
+            a.x = PORTAL_B.x - 18;
+            a.y = PORTAL_B.y;
+            a.dir = 0;
+            a.cd = 3.2;
+            a.emote = "sparkle";
+            a.emoteT = 1.6;
+            demoSpark(PORTAL_B.x, PORTAL_B.y - 18, PORTAL_B.color, 7);
+            continue;
+          }
+          if (a.surf === "light" && Math.abs(a.x - PORTAL_B.x) < 12) {
+            demoSpark(PORTAL_B.x, PORTAL_B.y - 18, PORTAL_B.color, 7);
+            a.surf = "code";
+            a.x = PORTAL_A.x + 18;
+            a.y = PORTAL_A.y;
+            a.dir = 1;
+            a.cd = 3.2;
+            a.emote = "sparkle";
+            a.emoteT = 1.6;
+            demoSpark(PORTAL_A.x, PORTAL_A.y - 18, PORTAL_A.color, 7);
+            continue;
+          }
+        }
+
+        if (a.x <= minX) { a.x = minX; a.dir = 1; }
+        if (a.x >= maxX) { a.x = maxX; a.dir = 0; }
+      }
+    }
+
+    function drawDemo(nowSec) {
+      // Wallpaper gradient
+      const bg = dCtx.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, "#0b152a");
+      bg.addColorStop(0.55, "#11203d");
+      bg.addColorStop(1, "#0d1a33");
+      dCtx.fillStyle = bg;
+      dCtx.fillRect(0, 0, W, H);
+
+      // Soft ambient glow
+      const glow = dCtx.createRadialGradient(W * 0.28, H * 0.25, 10, W * 0.28, H * 0.25, 290);
+      glow.addColorStop(0, "rgba(74, 178, 255, 0.14)");
+      glow.addColorStop(1, "rgba(74, 178, 255, 0)");
+      dCtx.fillStyle = glow;
+      dCtx.fillRect(0, 0, W, H);
+
+      // Snowflakes
+      dCtx.fillStyle = "rgba(225, 242, 255, 0.62)";
+      for (let i = 0; i < demoFlakes.length; i++) {
+        const f = demoFlakes[i];
+        dCtx.beginPath();
+        dCtx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        dCtx.fill();
+      }
+
+      // Dark Windows 11 Code Window
+      dCtx.fillStyle = "#191c22";
+      dCtx.strokeStyle = "rgba(255,255,255,0.12)";
+      dCtx.lineWidth = 1;
+      dCtx.beginPath();
+      dCtx.roundRect(CODE_WIN.x, CODE_WIN.y, CODE_WIN.w, CODE_WIN.h, 9);
+      dCtx.fill();
+      dCtx.stroke();
+
+      // Subtle snow frost bar along code window top
+      dCtx.fillStyle = "rgba(220, 238, 255, 0.48)";
+      dCtx.fillRect(CODE_WIN.x + 12, CODE_WIN.y - 1.5, CODE_WIN.w - 24, 3);
+
+      dCtx.fillStyle = "#e6eef8";
+      dCtx.font = "600 11px 'Segoe UI', sans-serif";
+      dCtx.fillText("WinPenguins v2.3.1 — Modern Windows 11", CODE_WIN.x + 14, CODE_WIN.y + 22);
+
+      const codeBars = [
+        [14, 42, 110, "#5ecaff"], [28, 60, 185, "#a78bfa"], [28, 78, 145, "#48d994"],
+        [14, 102, 210, "#7c8fa8"], [28, 120, 100, "#5ecaff"], [28, 138, 165, "#a78bfa"],
+        [14, 162, 135, "#48d994"], [28, 180, 115, "#7c8fa8"], [28, 198, 196, "#5ecaff"], [14, 222, 92, "#a78bfa"]
+      ];
+      for (let i = 0; i < codeBars.length; i++) {
+        const [bx, by, bw, col] = codeBars[i];
+        dCtx.fillStyle = col;
+        dCtx.beginPath();
+        dCtx.roundRect(CODE_WIN.x + bx, CODE_WIN.y + by, bw, 7, 3.5);
+        dCtx.fill();
+      }
+
+      // Light Windows 11 Colony Roster Window
+      dCtx.fillStyle = "#eef2f8";
+      dCtx.strokeStyle = "rgba(255,255,255,0.45)";
+      dCtx.beginPath();
+      dCtx.roundRect(LIGHT_WIN.x, LIGHT_WIN.y, LIGHT_WIN.w, LIGHT_WIN.h, 9);
+      dCtx.fill();
+      dCtx.stroke();
+
+      dCtx.fillStyle = "#182132";
+      dCtx.font = "600 11px 'Segoe UI', sans-serif";
+      dCtx.fillText("Colony Roster & Theme Studio", LIGHT_WIN.x + 14, LIGHT_WIN.y + 22);
+      const lightBars = [[14, 40, 115, "#2b9ef2"], [14, 62, 150, "#9fb2c9"], [14, 84, 122, "#9fb2c9"], [14, 106, 178, "#9fb2c9"], [14, 128, 132, "#9fb2c9"], [14, 150, 162, "#9fb2c9"]];
+      for (let i = 0; i < lightBars.length; i++) {
+        const [bx, by, bw, col] = lightBars[i];
+        dCtx.fillStyle = col;
+        dCtx.beginPath();
+        dCtx.roundRect(LIGHT_WIN.x + bx, LIGHT_WIN.y + by, bw, 7, 3.5);
+        dCtx.fill();
+      }
+
+      // Windows 11 Taskbar
+      dCtx.fillStyle = "rgba(18, 22, 30, 0.92)";
+      dCtx.fillRect(0, TASKBAR_Y, W, H - TASKBAR_Y);
+      dCtx.fillStyle = "rgba(255,255,255,0.1)";
+      dCtx.fillRect(0, TASKBAR_Y, W, 1);
+      const tbColors = ["#38c0ff", "#94a3b8", "#fbbf24", "#4f7cff", "#34d399"];
+      for (let i = 0; i < tbColors.length; i++) {
+        dCtx.fillStyle = tbColors[i];
+        dCtx.beginPath();
+        dCtx.roundRect(352 + i * 20, TASKBAR_Y + 9, 13, 13, 3);
+        dCtx.fill();
+      }
+
+      // Twin Portals
+      [PORTAL_A, PORTAL_B].forEach((pt, idx) => {
+        const pulse = 1 + Math.sin(nowSec * 5 + idx * Math.PI) * 0.06;
+        dCtx.save();
+        dCtx.strokeStyle = pt.color;
+        dCtx.lineWidth = 2.5;
+        dCtx.fillStyle = "rgba(6, 12, 26, 0.72)";
+        dCtx.beginPath();
+        dCtx.ellipse(pt.x, pt.y - 18, 10 * pulse, 18 * pulse, 0, 0, Math.PI * 2);
+        dCtx.fill();
+        dCtx.stroke();
+        dCtx.restore();
+      });
+
+      // Green Trampoline
+      const dip = TRAMP.compress * 3;
+      dCtx.strokeStyle = "#314964";
+      dCtx.lineWidth = 2;
+      dCtx.beginPath();
+      dCtx.moveTo(TRAMP.x - 14, TRAMP.y - 7); dCtx.lineTo(TRAMP.x - 16, TRAMP.y + 1);
+      dCtx.moveTo(TRAMP.x + 14, TRAMP.y - 7); dCtx.lineTo(TRAMP.x + 16, TRAMP.y + 1);
+      dCtx.stroke();
+      dCtx.fillStyle = "#3ad69c";
+      dCtx.beginPath();
+      dCtx.roundRect(TRAMP.x - 18, TRAMP.y - 9 + dip, 36, 5, 2.5);
+      dCtx.fill();
+
+      // Fish Snack
+      if (demoFish.active) {
+        const fy = demoFish.y - 6 + Math.sin(nowSec * 4.5) * 1.2;
+        dCtx.fillStyle = "#ff852b";
+        dCtx.beginPath();
+        dCtx.moveTo(demoFish.x - 9, fy);
+        dCtx.lineTo(demoFish.x - 14, fy - 4);
+        dCtx.lineTo(demoFish.x - 14, fy + 4);
+        dCtx.closePath();
+        dCtx.fill();
+        dCtx.fillStyle = "#ff9f38";
+        dCtx.beginPath();
+        dCtx.ellipse(demoFish.x, fy, 9, 5, 0, 0, Math.PI * 2);
+        dCtx.fill();
+      }
+
+      // Penguins
+      dCtx.imageSmoothingEnabled = simSettings.themeStyle !== "Classic";
+      for (let i = 0; i < actors.length; i++) {
+        const a = actors[i];
+        let sk = ROLE_WALKER_SHEET[a.role] || "walker";
+        if (a.state === "float") sk = "floater";
+        else if (a.state === "climb") sk = a.role === "Sleepy" ? "sleepyClimber" : "climber";
+        else if (a.state === "bounce") sk = "tumbler";
+        const sheet = sprites[sk] || sprites.walker;
+        if (!sheet || !sheet.img) continue;
+
+        const fi = Math.floor(a.frame) % sheet.frames;
+        const row = sheet.dirs > 1 ? (a.dir === 1 ? 1 : 0) : 0;
+        const sz = a.role === "Baby" ? 26 : 33;
+        const dw = sz;
+        const dh = Math.round(sz * (sheet.fh / sheet.fw));
+        dCtx.drawImage(sheet.img, fi * sheet.fw, row * sheet.fh, sheet.fw, sheet.fh, Math.round(a.x - dw / 2), Math.round(a.y - dh + 2), dw, dh);
+
+        // Hover nameplate pills for featured companions
+        if (a.name) {
+          dCtx.save();
+          dCtx.font = "600 9.5px 'Plus Jakarta Sans', sans-serif";
+          const tw = dCtx.measureText(a.name).width;
+          const pw = tw + 20;
+          const ph = 18;
+          const px = Math.max(8, Math.min(W - pw - 8, a.x - pw / 2));
+          const py = Math.max(8, a.y - dh - 20);
+          dCtx.fillStyle = "rgba(10, 17, 32, 0.9)";
+          dCtx.strokeStyle = "rgba(176, 218, 255, 0.28)";
+          dCtx.lineWidth = 1;
+          dCtx.beginPath();
+          dCtx.roundRect(px, py, pw, ph, 999);
+          dCtx.fill();
+          dCtx.stroke();
+          dCtx.fillStyle = a.moodColor || "#48d994";
+          dCtx.beginPath();
+          dCtx.arc(px + 9, py + ph / 2, 2.5, 0, Math.PI * 2);
+          dCtx.fill();
+          dCtx.fillStyle = "#eef6ff";
+          dCtx.textBaseline = "middle";
+          dCtx.fillText(a.name, px + 15, py + ph / 2 + 0.5);
+          dCtx.restore();
+        }
+
+        // Tiny floating emote
+        if (a.emote && a.emoteT > 0) {
+          dCtx.save();
+          dCtx.globalAlpha = Math.min(1, a.emoteT);
+          dCtx.textAlign = "center";
+          dCtx.font = "700 11px 'Segoe UI', sans-serif";
+          dCtx.fillStyle = a.emote === "heart" ? "#ff6192" : (a.emote === "zzz" ? "#a8c7ff" : "#ffd866");
+          dCtx.fillText(a.emote === "heart" ? "♥" : (a.emote === "zzz" ? "zZz" : "✦"), a.x, a.y - dh - 4);
+          dCtx.restore();
+        }
+      }
+
+      // Demo sparkles
+      for (let i = 0; i < demoSparks.length; i++) {
+        const sp = demoSparks[i];
+        dCtx.save();
+        dCtx.globalAlpha = Math.max(0, sp.life / 0.55);
+        dCtx.fillStyle = sp.color;
+        dCtx.beginPath();
+        dCtx.arc(sp.x, sp.y, 1.8, 0, Math.PI * 2);
+        dCtx.fill();
+        dCtx.restore();
+      }
+    }
+
+    function tickDemo(now) {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastDemoTs) / 1000));
+      lastDemoTs = now;
+      const optionsOpen = optionsPanel && optionsPanel.classList.contains("is-visible");
+      if (!document.hidden && inView && !userPaused && !optionsOpen && spritesReady) {
+        const nowSec = now / 1000;
+        stepDemo(dt, nowSec);
+        drawDemo(nowSec);
+      }
+      requestAnimationFrame(tickDemo);
+    }
+    requestAnimationFrame(tickDemo);
   }
 
   function fallbackCopyText(text) {
@@ -2734,6 +3349,8 @@
       clampMenuPosition(clientX + 4, clientY + 4);
     }
 
+    openContextMenuForPenguin = openMenuAt;
+
     window.addEventListener("contextmenu", (e) => {
       if (!simSettings.interactiveMouse || isInteractiveTarget(e.target)) {
         closeMenu();
@@ -2905,6 +3522,14 @@
       }
     }
 
+    if (
+      prev.skyTheme !== simSettings.skyTheme ||
+      prev.enableSnow !== simSettings.enableSnow ||
+      prev.themeStyle !== simSettings.themeStyle
+    ) {
+      savePrefs();
+    }
+
     notifyChange();
   }
 
@@ -2919,6 +3544,7 @@
     getSettings: () => cloneSettings(simSettings),
     applySettings,
     resetDefaults: () => {
+      clearSavedPrefs();
       for (let i = 0; i < penguins.length; i++) penguins[i].rolePinned = false;
       applySettings(cloneSettings(DEFAULT_SETTINGS), { rebalanceRoles: true });
     },

@@ -320,9 +320,22 @@
   if (walkCardsToggle) {
     walkCardsToggle.addEventListener("change", () => sim.applySettings({ walkOnCards: walkCardsToggle.checked }));
   }
+  const UI_THEME_KEY = "winpenguins_site_ui_theme_v1";
+  try {
+    const savedUiTheme = window.localStorage.getItem(UI_THEME_KEY);
+    if (savedUiTheme === "light") {
+      panel.classList.add("is-light");
+      if (uiThemeSelect) uiThemeSelect.value = "light";
+    }
+  } catch { /* ignore */ }
+
   if (uiThemeSelect) {
     uiThemeSelect.addEventListener("change", () => {
-      panel.classList.toggle("is-light", uiThemeSelect.value === "light");
+      const isLight = uiThemeSelect.value === "light";
+      panel.classList.toggle("is-light", isLight);
+      try {
+        window.localStorage.setItem(UI_THEME_KEY, isLight ? "light" : "dark");
+      } catch { /* ignore */ }
     });
   }
   if (skyThemeSelect) {
@@ -494,6 +507,7 @@
       sim.resetDefaults();
       if (uiThemeSelect) uiThemeSelect.value = "dark";
       panel.classList.remove("is-light");
+      try { window.localStorage.removeItem(UI_THEME_KEY); } catch { /* ignore */ }
       showToast("Restored default settings");
     });
   }

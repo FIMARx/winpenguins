@@ -18,7 +18,31 @@
   <meta name="twitter:title" content="WinPenguins — Classic Desktop Companions, Rebuilt for Windows 11">
   <meta name="twitter:description" content="100 unique personalities, 240 Hz Direct2D + DirectComposition overlays, desktop toys, and falling snow. Free &amp; open source.">
   <meta name="twitter:image" content="https://fimarx.com/winpenguins/assets/og-card.png">
+  <link rel="canonical" href="https://fimarx.com/winpenguins/">
   <link rel="icon" type="image/png" href="./assets/sprites/icon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "WinPenguins",
+    "alternateName": "WinPenguins Modern Windows 11 Edition",
+    "operatingSystem": "Windows 10, Windows 11",
+    "applicationCategory": "DesktopEnhancementApplication",
+    "softwareVersion": "2.3.1",
+    "license": "https://www.gnu.org/licenses/old-licenses/gpl-2.0.html",
+    "url": "https://fimarx.com/winpenguins/",
+    "downloadUrl": "https://github.com/FIMARx/winpenguins/releases/latest/download/WinPenguins.exe",
+    "screenshot": "https://fimarx.com/winpenguins/screenshots/desktop-showcase.png",
+    "image": "https://fimarx.com/winpenguins/assets/og-card.png",
+    "description": "Hardware-accelerated desktop penguins for Windows 10 and 11 with 100 unique personalities, 240 Hz Direct2D + DirectComposition rendering, desktop toys, and falling snow. Free and open source.",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    }
+  }
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -167,6 +191,17 @@
               width="1280"
               height="720"
             >
+            <canvas
+              id="desktop-demo-canvas"
+              class="desktop-demo-canvas"
+              width="800"
+              height="450"
+              title="Live interactive Windows 11 desktop preview — click anywhere inside to drop a Fish Snack!"
+              aria-label="Live animated Windows 11 desktop preview showing penguins walking across windows, climbing, bouncing, and teleporting"
+            ></canvas>
+            <button type="button" class="demo-play-btn" id="btn-demo-play" aria-pressed="true" title="Pause or resume live desktop demo">
+              ⏸ Live
+            </button>
 
             <!-- Live Interactive Windows 11 Fluent Options UI -->
             <div id="fluent-options-panel" class="fluent-options" role="region" aria-label="Interactive WinPenguins Fluent Options">
@@ -609,7 +644,7 @@
             </div>
           </div>
           <div class="showcase-window__footer">
-            <span id="showcase-footer-hint">Look up — penguins land right on this window bar and kick through drifting snow. Try petting, dragging, or right-clicking one!</span>
+            <span id="showcase-footer-hint">Click inside the preview to drop a Fish Snack, or pet, drag, right-click (long-press on mobile) any penguin. Keys: <code>F</code> Fish · <code>T</code> Trampoline · <code>P</code> Portals · <code>S</code> Snow · <code>Space</code> Pause</span>
           </div>
         </div>
       </div>
@@ -947,7 +982,10 @@
             </div>
             <div class="trust-row">
               <span class="trust-row__label">WinGet</span>
-              <code class="trust-row__code" id="winget-cmd-code">winget install FIMARx.WinPenguins</code>
+              <div class="trust-row__stack">
+                <code class="trust-row__code" id="winget-cmd-code">winget install --manifest .\winget-manifests</code>
+                <span class="trust-row__sub">Local install using <a href="https://github.com/FIMARx/winpenguins/releases/latest" target="_blank" rel="noopener noreferrer"><code>winget-manifests.zip</code></a> from the release (community <code>winget-pkgs</code> submission pending)</span>
+              </div>
               <button type="button" class="copy-btn" data-copy-btn data-copy-target="winget-cmd-code">Copy</button>
             </div>
           </div>
@@ -1175,6 +1213,9 @@
       </div>
     </div>
   </div>
+
+  <!-- Subtle Floating Action Toast (Keyboard shortcuts & quick feedback) -->
+  <div id="sim-toast" class="sim-toast" role="status" aria-live="polite"></div>
 
   <script src="./penguins-engine.js"></script>
   <script src="./options-preview.js"></script>

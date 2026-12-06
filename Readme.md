@@ -4,13 +4,14 @@
 
 **Modern .NET 10 / Direct2D rebuild of the classic desktop companions for Windows 10 & Windows 11**
 
+[![Live Website](https://img.shields.io/badge/Live%20Website-fimarx.com%2Fwinpenguins-5ecaff?style=flat)](https://fimarx.com/winpenguins/)
 [![Build, Test & Release](https://github.com/FIMARx/winpenguins/actions/workflows/ci-release.yml/badge.svg)](https://github.com/FIMARx/winpenguins/actions/workflows/ci-release.yml)
 [![Latest Release](https://img.shields.io/github/v/release/FIMARx/winpenguins?display_name=tag)](https://github.com/FIMARx/winpenguins/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20x64-0078D4)](https://github.com/FIMARx/winpenguins/releases)
 [![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)](https://dotnet.microsoft.com/)
 [![License: GPL v2](https://img.shields.io/badge/License-GPL--2.0-blue.svg)](COPYING.txt)
 
-[Quick Start](#quick-start) · [Features](#features) · [Screenshots](#screenshots) · [Why the Rewrite](#why-the-rewrite) · [Custom Themes](#custom-themes) · [Build & Verification](#build-verification--diagnostics) · [License](#credits--license)
+[Interactive Website](https://fimarx.com/winpenguins/) · [Quick Start](#quick-start) · [Features](#features) · [Screenshots](#screenshots) · [Why the Rewrite](#why-the-rewrite) · [Custom Themes](#custom-themes) · [Build & Verification](#build-verification--diagnostics) · [License](#credits--license)
 
 </div>
 

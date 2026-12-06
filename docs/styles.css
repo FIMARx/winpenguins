@@ -663,6 +663,52 @@ header {
   transform: scale(1);
 }
 
+.desktop-demo-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  opacity: 0;
+  pointer-events: none;
+  cursor: pointer;
+  transition: opacity 0.24s ease;
+}
+
+.desktop-demo-canvas.is-live {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.demo-play-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 4;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(176, 218, 255, 0.28);
+  background: rgba(10, 17, 32, 0.78);
+  color: #e6f4ff;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, opacity 0.18s ease;
+}
+
+.demo-play-btn:hover {
+  background: rgba(18, 32, 58, 0.92);
+  border-color: rgba(116, 211, 255, 0.55);
+}
+
+.showcase-window__body.is-options-mode .desktop-demo-canvas,
+.showcase-window__body.is-options-mode .demo-play-btn {
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+}
+
 /* ===========================
    Live Interactive Windows 11 Fluent Options UI
    =========================== */
@@ -2025,6 +2071,24 @@ header {
   scrollbar-width: none;
 }
 
+.trust-row__stack {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.trust-row__sub {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.trust-row__sub code {
+  font-size: 0.92em;
+  padding: 0 4px;
+}
+
 .trust-row__code::-webkit-scrollbar {
   display: none;
 }
@@ -2636,6 +2700,31 @@ header {
   font-size: 0.85rem;
 }
 
+/* Floating Keyboard-Shortcut Toast */
+.sim-toast {
+  position: fixed;
+  top: 76px;
+  left: 50%;
+  z-index: 85;
+  transform: translate(-50%, -8px);
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(11, 18, 34, 0.92);
+  border: 1px solid rgba(130, 206, 255, 0.34);
+  color: #edf7ff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.sim-toast.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
 /* ===========================
    Responsive & Reduced Motion
    =========================== */
@@ -3013,6 +3102,20 @@ header {
 
   .wp-modal__btn {
     width: 100%;
+  }
+}
+
+@media (max-width: 420px) {
+  .playground-dock {
+    right: 10px;
+    bottom: 66px;
+  }
+
+  .mobile-toys-trigger {
+    padding: 6px 10px;
+    font-size: 0.75rem;
+    gap: 5px;
+    background: rgba(11, 18, 34, 0.88);
   }
 }
 
