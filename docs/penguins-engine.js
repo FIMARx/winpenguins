@@ -526,6 +526,7 @@
   const fishes = [];
   const trampolines = [];
   const particles = [];
+  const royalRings = [];
   let portalPair = null;
 
   // Interactive secrets, ambient shooting stars & village prop states
@@ -709,9 +710,13 @@
     return "Normal";
   }
 
-  function computePenguinSize(role) {
-    const roleScale = role === "Baby" ? 0.78 : 1.0;
+  function computePenguinSize(role, isLegendary = false) {
+    const roleScale = isLegendary ? 1.2 : (role === "Baby" ? 0.78 : 1.0);
     return Math.round(46 * roleScale * simSettings.spriteScale);
+  }
+
+  function findLegendaryKing() {
+    return penguins.find((x) => x.isLegendary) || null;
   }
 
   function describeMood(mood) {
@@ -738,7 +743,7 @@
     for (let i = 0; i < total; i++) {
       const p = penguins[i];
       if (p.rolePinned) {
-        p.size = computePenguinSize(p.role);
+        p.size = computePenguinSize(p.role, p.isLegendary);
         continue;
       }
       if (i < targetSanta) {
@@ -765,7 +770,11 @@
       penguins.push(p);
     }
     while (penguins.length > clamped) {
-      const removed = penguins.pop();
+      let removeIdx = penguins.length - 1;
+      while (removeIdx > 0 && penguins[removeIdx].isLegendary) {
+        removeIdx--;
+      }
+      const [removed] = penguins.splice(removeIdx, 1);
       if (removed === pointer.draggedPenguin) pointer.draggedPenguin = null;
       if (removed === pointer.hoveredPenguin) pointer.hoveredPenguin = null;
     }
@@ -809,9 +818,10 @@
     const quirk = opts.quirk && QUIRKS[opts.quirk]
       ? opts.quirk
       : QUIRK_KEYS[Math.floor(Math.random() * QUIRK_KEYS.length)];
-    const role = opts.role || pickRoleFromSettings();
-    const scale = role === "Baby" ? 0.78 : 1.0;
-    const size = computePenguinSize(role);
+    const isLegendary = Boolean(opts.isLegendary);
+    const role = isLegendary ? "King" : (opts.role || pickRoleFromSettings());
+    const scale = isLegendary ? 1.2 : (role === "Baby" ? 0.78 : 1.0);
+    const size = computePenguinSize(role, isLegendary);
     const x = typeof opts.x === "number" ? opts.x : 40 + Math.random() * Math.max(100, viewW - 80);
     const y = typeof opts.y === "number" ? opts.y : -size - Math.random() * 140;
 
@@ -823,7 +833,8 @@
       name: defaultName,
       defaultName,
       hasCustomName: false,
-      rolePinned: Boolean(opts.rolePinned),
+      isLegendary,
+      rolePinned: isLegendary || Boolean(opts.rolePinned),
       temperament,
       quirk,
       role,
@@ -842,16 +853,17 @@
       pauseTimer: 0,
       holdTime: 0,
       portalCooldown: 0,
-      mood: temperament === "Grumpy" ? -12 : (temperament === "Cuddly" ? 28 : 14),
+      mood: isLegendary ? 46 : (temperament === "Grumpy" ? -12 : (temperament === "Cuddly" ? 28 : 14)),
       emote: opts.initialEmote || null, // heart | angry | curious | sparkle | zzz | exclaim | note
       emoteTimer: opts.initialEmote ? 1.8 : 0,
       hoverAlpha: opts.highlightName ? 1 : 0,
-      highlightTimer: opts.highlightName ? 3.2 : 0,
+      highlightTimer: opts.highlightName ? (isLegendary ? 5.2 : 3.2) : 0,
       hopOffset: 0,
       hopVy: 0,
       petCooldown: 0,
       greetCooldown: 2 + Math.random() * 3,
       chefFishTimer: 12 + Math.random() * 14,
+      legendSparkAcc: 0,
       followTimer: 0,
       dancePhase: Math.random() * Math.PI * 2,
       baseSpeed: speedBase + Math.random() * 14
@@ -1119,14 +1131,17 @@
 
   function spawnNamedPenguin(opts = {}) {
     if (penguins.length >= MAX_PENGUINS) {
-      penguins.shift();
+      const evictIdx = penguins.findIndex((x) => !x.isLegendary);
+      if (evictIdx >= 0) penguins.splice(evictIdx, 1);
+      else penguins.shift();
     }
     const p = createPenguin({
       name: opts.name,
       temperament: opts.temperament,
       quirk: opts.quirk,
       role: opts.role,
-      rolePinned: Boolean(opts.role),
+      isLegendary: Boolean(opts.isLegendary),
+      rolePinned: Boolean(opts.role) || Boolean(opts.isLegendary),
       x: typeof opts.x === "number" ? opts.x : (viewW * 0.5 + (-150 + Math.random() * 300)),
       y: typeof opts.y === "number" ? opts.y : 68,
       initialState: "floater",
@@ -1135,11 +1150,114 @@
     });
     penguins.push(p);
     simSettings.penguinCount = penguins.length;
-    spawnSparkles(p.x, p.y + 12, "#5ecaff", 8);
+    spawnSparkles(p.x, p.y + 12, p.isLegendary ? "#ffd866" : "#5ecaff", p.isLegendary ? 18 : 8);
     playChirp(520, 880, 0.09);
     updateCounter();
     notifyChange();
     return p;
+  }
+
+  function playRoyalFanfare() {
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((freq, idx) => {
+      window.setTimeout(() => playChirp(freq, freq * 1.03, idx === 3 ? 0.22 : 0.11), idx * 95);
+    });
+  }
+
+  function spawnRoyalShockwave(cx, cy, big = true) {
+    royalRings.push({
+      x: cx,
+      y: cy,
+      r: 8,
+      maxR: big ? 118 : 74,
+      life: big ? 0.72 : 0.48,
+      maxLife: big ? 0.72 : 0.48
+    });
+    if (big) {
+      royalRings.push({
+        x: cx,
+        y: cy,
+        r: 4,
+        maxR: 72,
+        life: 0.52,
+        maxLife: 0.52
+      });
+    }
+  }
+
+  function summonLegendaryKing(anchorX, anchorY) {
+    const tx = Math.max(76, Math.min(viewW - 76, typeof anchorX === "number" ? anchorX : viewW * 0.5));
+    const ty = Math.max(topbarSafeY + 26, Math.min(viewH * 0.52, typeof anchorY === "number" ? anchorY : viewH * 0.3));
+    const existing = findLegendaryKing();
+
+    if (existing) {
+      // Strictly only ONE Legendary King can exist on the site — call him to your side in golden light!
+      spawnRoyalShockwave(existing.x, existing.y - existing.size * 0.45, false);
+      spawnSparkles(existing.x, existing.y - existing.size * 0.45, "#ffd866", 14);
+
+      existing.x = tx;
+      existing.y = ty;
+      existing.vx = (existing.dir === 1 ? 1 : -1) * 46;
+      existing.vy = 24;
+      existing.state = "floater";
+      existing.surfaceId = null;
+      existing.hopOffset = 0;
+      existing.hopVy = 0;
+      existing.mood = 50;
+      existing.highlightTimer = 5.0;
+      existing.hoverAlpha = 1;
+      showEmote(existing, "sparkle", 2.4);
+
+      spawnRoyalShockwave(tx, ty - 14, true);
+      spawnSparkles(tx, ty - 14, "#ffe27a", 22);
+      spawnSparkles(tx, ty - 14, "#ffffff", 10);
+      playChirp(659.25, 1046.5, 0.16);
+      showSimToast(`👑 Only one Legendary King may reign — called ${existing.name} to you!`);
+      notifyChange();
+      return existing;
+    }
+
+    const king = spawnNamedPenguin({
+      name: "King Pingu",
+      role: "King",
+      isLegendary: true,
+      temperament: "ThrillSeeker",
+      quirk: "Explorer",
+      x: tx,
+      y: ty
+    });
+    king.mood = 50;
+    king.highlightTimer = 5.5;
+    king.hoverAlpha = 1;
+
+    spawnRoyalShockwave(tx, ty - 14, true);
+    spawnSparkles(tx, ty - 14, "#ffd45c", 28);
+    spawnSparkles(tx, ty - 14, "#ffffff", 12);
+    playRoyalFanfare();
+
+    // Launch a golden saluting shooting star across the night/dawn sky!
+    if (simSettings.skyTheme !== "day" && !REDUCED_MOTION) {
+      spawnShootingStar(true, {
+        bolide: true,
+        palette: METEOR_PALETTES[1]
+      });
+    }
+
+    // Nearby subjects pay royal tribute!
+    for (let i = 0; i < penguins.length; i++) {
+      const sub = penguins[i];
+      if (sub === king) continue;
+      if (sub.state === "walker" || sub.state === "nap") {
+        sub.state = "walker";
+        sub.dir = king.x >= sub.x ? 1 : 0;
+        sub.hopVy = -130 - Math.random() * 40;
+        showEmote(sub, i % 2 === 0 ? "sparkle" : "heart", 2.0);
+      }
+    }
+
+    showSimToast("👑 All hail King Pingu — the One Legendary King!");
+    notifyChange();
+    return king;
   }
 
   function clearToys() {
@@ -1624,15 +1742,41 @@
       p.x += p.vx * dt;
       p.frame = (p.frame + dt * (8.5 * (moveSpeed / 48))) % 8;
 
+      // Legendary King sheds gentle golden stardust sparkles while roaming & draws royal tribute
+      if (p.isLegendary && !REDUCED_MOTION) {
+        p.legendSparkAcc = (p.legendSparkAcc || 0) + dt * 7.5;
+        while (p.legendSparkAcc >= 1) {
+          p.legendSparkAcc -= 1;
+          particles.push({
+            x: p.x + (Math.random() - 0.5) * (p.size * 0.58),
+            y: p.y - p.size * (0.18 + Math.random() * 0.72),
+            vx: -p.vx * 0.14 + (Math.random() - 0.5) * 18,
+            vy: -16 - Math.random() * 26,
+            life: 0.55 + Math.random() * 0.45,
+            maxLife: 1.0,
+            color: Math.random() < 0.32 ? "#fffdf0" : "#ffd662",
+            r: 1.3 + Math.random() * 1.6
+          });
+        }
+      }
+
       // Living Penguin-to-Penguin social greetings & Baby Pingu flock-follow
       if (p.greetCooldown <= 0) {
         for (let j = i + 1; j < penguins.length; j++) {
           const q = penguins[j];
           if (q.state !== "walker" || q.surfaceId !== p.surfaceId || q.greetCooldown > 0) continue;
-          if (Math.abs(q.x - p.x) < 20) {
+          const greetDist = (p.isLegendary || q.isLegendary) ? 62 : 20;
+          if (Math.abs(q.x - p.x) < greetDist) {
             p.greetCooldown = 6 + Math.random() * 5;
             q.greetCooldown = 6 + Math.random() * 5;
-            if (p.role === "Baby" && q.role !== "Baby") {
+            if (p.isLegendary || q.isLegendary) {
+              const king = p.isLegendary ? p : q;
+              const subject = p.isLegendary ? q : p;
+              subject.dir = king.x >= subject.x ? 1 : 0;
+              subject.hopVy = -135;
+              showEmote(subject, Math.random() < 0.5 ? "heart" : "sparkle", 1.8);
+              spawnSparkles(subject.x, subject.y - subject.size * 0.65, "#ffd866", 4);
+            } else if (p.role === "Baby" && q.role !== "Baby") {
               p.dir = q.dir;
               p.followTimer = 3.2;
               p.hopVy = -95;
@@ -1728,6 +1872,12 @@
     if (snowmanBounce > 0) {
       snowmanBounce = Math.max(0, snowmanBounce - dt * 3.2);
       sceneryDirty = true;
+    }
+    for (let i = royalRings.length - 1; i >= 0; i--) {
+      royalRings[i].life -= dt;
+      if (royalRings[i].life <= 0) {
+        royalRings.splice(i, 1);
+      }
     }
     for (let i = particles.length - 1; i >= 0; i--) {
       const pt = particles[i];
@@ -2442,40 +2592,57 @@
 
   function drawNameplate(p, cx, topY) {
     if (p.hoverAlpha <= 0.03) return;
-    const tempLabel = TEMPERAMENTS[p.temperament]?.label || p.temperament;
-    const text = `${p.name} · ${tempLabel}`;
+    const isLeg = Boolean(p.isLegendary);
+    const tempLabel = isLeg ? "Legendary" : (TEMPERAMENTS[p.temperament]?.label || p.temperament);
+    const text = isLeg ? `👑 ${p.name} · ${tempLabel}` : `${p.name} · ${tempLabel}`;
 
     ctx.save();
     ctx.globalAlpha = p.hoverAlpha;
-    ctx.font = "600 11.5px 'Plus Jakarta Sans', 'Segoe UI', sans-serif";
+    ctx.font = isLeg
+      ? "700 11.8px 'Plus Jakarta Sans', 'Segoe UI', sans-serif"
+      : "600 11.5px 'Plus Jakarta Sans', 'Segoe UI', sans-serif";
     const textW = ctx.measureText(text).width;
-    const padX = 9;
-    const dotSpace = 11;
+    const padX = isLeg ? 11 : 9;
+    const dotSpace = isLeg ? 0 : 11;
     const pillW = textW + padX * 2 + dotSpace;
-    const pillH = 23;
+    const pillH = isLeg ? 25 : 23;
     const px = Math.max(8, Math.min(viewW - pillW - 8, cx - pillW / 2));
-    const py = Math.max(68, topY - 30);
+    const py = Math.max(68, topY - (isLeg ? 34 : 30));
 
-    // Frosted pill background
-    ctx.fillStyle = "rgba(10, 17, 32, 0.9)";
-    ctx.strokeStyle = "rgba(176, 218, 255, 0.28)";
-    ctx.lineWidth = 1;
+    // Frosted pill background (obsidian-gold mythic plaque for the One Legendary King)
+    if (isLeg) {
+      ctx.shadowColor = "rgba(255, 198, 72, 0.52)";
+      ctx.shadowBlur = 14;
+      const bgGrad = ctx.createLinearGradient(px, py, px + pillW, py + pillH);
+      bgGrad.addColorStop(0, "rgba(38, 26, 12, 0.94)");
+      bgGrad.addColorStop(1, "rgba(20, 15, 30, 0.94)");
+      ctx.fillStyle = bgGrad;
+      ctx.strokeStyle = "rgba(255, 214, 102, 0.82)";
+      ctx.lineWidth = 1.4;
+    } else {
+      ctx.fillStyle = "rgba(10, 17, 32, 0.9)";
+      ctx.strokeStyle = "rgba(176, 218, 255, 0.28)";
+      ctx.lineWidth = 1;
+    }
     ctx.beginPath();
     ctx.roundRect(px, py, pillW, pillH, 999);
     ctx.fill();
     ctx.stroke();
+    ctx.shadowBlur = 0;
 
-    // Live mood dot
-    const moodColor = p.mood >= 32
-      ? "#ff6296"
-      : (p.mood >= 10 ? "#48d994" : (p.mood > -15 ? "#5ecaff" : "#ff635b"));
-    ctx.fillStyle = moodColor;
-    ctx.beginPath();
-    ctx.arc(px + padX + 3, py + pillH / 2, 3.2, 0, Math.PI * 2);
-    ctx.fill();
+    if (!isLeg) {
+      // Live mood dot
+      const moodColor = p.mood >= 32
+        ? "#ff6296"
+        : (p.mood >= 10 ? "#48d994" : (p.mood > -15 ? "#5ecaff" : "#ff635b"));
+      ctx.fillStyle = moodColor;
+      ctx.beginPath();
+      ctx.arc(px + padX + 3, py + pillH / 2, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Label
-    ctx.fillStyle = "#eef6ff";
+    ctx.fillStyle = isLeg ? "#fff0be" : "#eef6ff";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillText(text, px + padX + dotSpace, py + pillH / 2 + 0.5);
@@ -2693,12 +2860,89 @@
         ctx.save();
         ctx.globalAlpha = spriteAlpha;
 
-        // Ground contact shadow when standing
+        // Ground contact shadow (or shimmering royal golden seal for the One Legendary King)
         if (p.state === "walker" || p.state === "nap") {
-          ctx.fillStyle = "rgba(3, 8, 20, 0.36)";
+          if (p.isLegendary) {
+            const sealPulse = 0.88 + 0.12 * Math.sin(nowSec * 4.2);
+            const sealGrad = ctx.createRadialGradient(p.x, p.y + 1, 2, p.x, p.y + 1, p.size * 0.56);
+            sealGrad.addColorStop(0, "rgba(255, 224, 118, 0.55)");
+            sealGrad.addColorStop(0.55, "rgba(255, 178, 52, 0.24)");
+            sealGrad.addColorStop(1, "rgba(255, 178, 52, 0)");
+            ctx.fillStyle = sealGrad;
+            ctx.beginPath();
+            ctx.ellipse(p.x, p.y + 1, p.size * 0.56 * sealPulse, 6.2, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = "rgba(255, 224, 128, 0.55)";
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.ellipse(p.x, p.y + 1, p.size * 0.36 * sealPulse, 3.8, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = "rgba(3, 8, 20, 0.36)";
+            ctx.beginPath();
+            ctx.ellipse(p.x, p.y + 1, p.size * 0.28, 3.2, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Legendary King radiant golden-solar aura, celestial sunbeams & back orbiting motes
+        const centerX = drawX + drawW * 0.5;
+        const centerY = drawY + drawH * 0.54;
+        if (p.isLegendary) {
+          const pulse = 0.90 + 0.10 * Math.sin(nowSec * 3.4);
+          const auraR = p.size * 0.98 * pulse;
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+
+          // Radiant warm gold halo
+          const auraGrad = ctx.createRadialGradient(centerX, centerY, p.size * 0.08, centerX, centerY, auraR);
+          auraGrad.addColorStop(0, "rgba(255, 250, 212, 0.52)");
+          auraGrad.addColorStop(0.38, "rgba(255, 204, 72, 0.34)");
+          auraGrad.addColorStop(0.72, "rgba(255, 146, 38, 0.14)");
+          auraGrad.addColorStop(1, "rgba(255, 146, 38, 0)");
+          ctx.fillStyle = auraGrad;
           ctx.beginPath();
-          ctx.ellipse(p.x, p.y + 1, p.size * 0.28, 3.2, 0, 0, Math.PI * 2);
+          ctx.arc(centerX, centerY, auraR, 0, Math.PI * 2);
           ctx.fill();
+
+          // 6 slowly rotating golden sunbeams behind the King
+          ctx.translate(centerX, centerY - 2);
+          ctx.rotate(nowSec * 0.42);
+          for (let ray = 0; ray < 6; ray++) {
+            ctx.rotate(Math.PI / 3);
+            const rayLen = p.size * (0.78 + 0.12 * Math.sin(nowSec * 2.8 + ray));
+            const rayGrad = ctx.createLinearGradient(0, 0, rayLen, 0);
+            rayGrad.addColorStop(0, "rgba(255, 232, 136, 0.32)");
+            rayGrad.addColorStop(1, "rgba(255, 200, 72, 0)");
+            ctx.fillStyle = rayGrad;
+            ctx.beginPath();
+            ctx.moveTo(0, -1.6);
+            ctx.lineTo(rayLen, -5.5);
+            ctx.lineTo(rayLen, 5.5);
+            ctx.lineTo(0, 1.6);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.restore();
+
+          // Back-half of 3D orbiting golden stardust motes
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          for (let m = 0; m < 3; m++) {
+            const ang = nowSec * 2.2 + (Math.PI * 2 * m) / 3;
+            if (Math.sin(ang) >= 0) continue;
+            const mx = centerX + Math.cos(ang) * (p.size * 0.56);
+            const my = centerY + Math.sin(ang) * (p.size * 0.24) - 4;
+            ctx.fillStyle = m === 0 ? "#fffbe0" : "#ffd664";
+            ctx.beginPath();
+            ctx.arc(mx, my, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+
+          // Warm golden inner rim glow on the King's sprite
+          ctx.shadowColor = "rgba(255, 206, 78, 0.92)";
+          ctx.shadowBlur = 16;
         }
 
         ctx.drawImage(
@@ -2712,12 +2956,85 @@
           drawW,
           drawH
         );
+
+        // Front-half orbiting motes + animated 4-point diamond crown glint
+        if (p.isLegendary) {
+          ctx.shadowBlur = 0;
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+
+          for (let m = 0; m < 3; m++) {
+            const ang = nowSec * 2.2 + (Math.PI * 2 * m) / 3;
+            if (Math.sin(ang) < 0) continue;
+            const mx = centerX + Math.cos(ang) * (p.size * 0.56);
+            const my = centerY + Math.sin(ang) * (p.size * 0.24) - 4;
+            const moteGrad = ctx.createRadialGradient(mx, my, 0, mx, my, 7);
+            moteGrad.addColorStop(0, "rgba(255, 253, 232, 0.96)");
+            moteGrad.addColorStop(0.45, "rgba(255, 206, 82, 0.58)");
+            moteGrad.addColorStop(1, "rgba(255, 206, 82, 0)");
+            ctx.fillStyle = moteGrad;
+            ctx.beginPath();
+            ctx.arc(mx, my, 7, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Twinkling 4-point diamond shine directly off his golden crown
+          const glintCycle = (Math.sin(nowSec * 4.4) + 1) * 0.5;
+          const glintStrength = Math.pow(glintCycle, 2.2);
+          if (glintStrength > 0.08) {
+            const crownX = centerX + (p.dir === 1 ? 2 : -2);
+            const crownY = drawY + drawH * 0.14;
+            const sLen = 6 + 9 * glintStrength;
+            ctx.translate(crownX, crownY);
+            ctx.rotate(nowSec * 0.55);
+            ctx.globalAlpha = spriteAlpha * (0.45 + 0.55 * glintStrength);
+            ctx.fillStyle = "#fffef4";
+            for (let axis = 0; axis < 2; axis++) {
+              ctx.beginPath();
+              ctx.moveTo(-sLen, 0);
+              ctx.quadraticCurveTo(0, -1.6, sLen, 0);
+              ctx.quadraticCurveTo(0, 1.6, -sLen, 0);
+              ctx.fill();
+              ctx.rotate(Math.PI * 0.5);
+            }
+          }
+          ctx.restore();
+        }
         ctx.restore();
 
         drawEmote(p, p.x, topAnchorY);
         drawNameplate(p, p.x, topAnchorY);
       }
       ctx.imageSmoothingEnabled = true;
+    }
+
+    // Draw expanding golden royal summon shockwave rings
+    if (royalRings.length > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (let i = 0; i < royalRings.length; i++) {
+        const rg = royalRings[i];
+        const t = Math.max(0, Math.min(1, 1 - rg.life / rg.maxLife));
+        const ease = 1 - Math.pow(1 - t, 3);
+        const curR = rg.r + (rg.maxR - rg.r) * ease;
+        const ringAlpha = (1 - t) * (1 - t);
+        ctx.globalAlpha = ringAlpha * 0.85;
+        ctx.strokeStyle = "#ffe082";
+        ctx.lineWidth = Math.max(1, 3.8 * (1 - t));
+        ctx.beginPath();
+        ctx.arc(rg.x, rg.y, curR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        const glow = ctx.createRadialGradient(rg.x, rg.y, Math.max(1, curR - 14), rg.x, rg.y, curR + 10);
+        glow.addColorStop(0, "rgba(255, 206, 78, 0)");
+        glow.addColorStop(0.55, "rgba(255, 218, 108, 0.38)");
+        glow.addColorStop(1, "rgba(255, 206, 78, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(rg.x, rg.y, curR + 10, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
 
     // Draw sparkle particles
@@ -3481,25 +3798,27 @@
       cards.forEach((c) => obs.observe(c));
     }
 
-    // "Summon a Legendary King" tribute button
+    // "Summon the Legendary King" unique sovereign tribute button (strictly 1 on the site!)
     const summonKingBtn = document.getElementById("btn-summon-king");
-    const ROYAL_NAMES = ["King Pingu", "Emperor Frost", "Sir Waddles", "Captain Frost", "Lord Mochi", "King Tux"];
-    let royalIdx = 0;
     if (summonKingBtn) {
+      function syncLegendaryBtn() {
+        const reigning = Boolean(findLegendaryKing());
+        summonKingBtn.classList.toggle("is-reigning", reigning);
+        summonKingBtn.innerHTML = reigning
+          ? '<span aria-hidden="true">👑</span> Recall King Pingu &middot; Reigning'
+          : '<span aria-hidden="true">👑</span> Summon the Legendary King';
+      }
       summonKingBtn.addEventListener("click", () => {
-        const rect = summonKingBtn.getBoundingClientRect();
-        const name = ROYAL_NAMES[royalIdx++ % ROYAL_NAMES.length];
-        spawnNamedPenguin({
-          name,
-          role: "King",
-          temperament: "ThrillSeeker",
-          quirk: "Explorer",
-          x: Math.max(70, Math.min(viewW - 70, rect.left + rect.width * 0.5)),
-          y: Math.max(topbarSafeY + 12, Math.min(viewH * 0.45, rect.top - 96))
-        });
-        spawnSparkles(rect.left + rect.width * 0.5, rect.top - 10, "#ffbe58", 12);
-        showSimToast(`👑 Summoned ${name}!`);
+        const epigraph = summonKingBtn.closest(".story-epigraph");
+        const targetRect = epigraph ? epigraph.getBoundingClientRect() : summonKingBtn.getBoundingClientRect();
+        summonLegendaryKing(
+          targetRect.left + targetRect.width * 0.5,
+          targetRect.top - 78
+        );
+        syncLegendaryBtn();
       });
+      listeners.add(syncLegendaryBtn);
+      syncLegendaryBtn();
     }
   }
 
@@ -4700,6 +5019,7 @@
     dropTrampoline: () => dropTrampoline(),
     spawnPortals: () => spawnPortals(),
     spawnNamedPenguin,
+    summonLegendaryKing,
     explodePenguin,
     togglePartyMode,
     triggerNootNoot,

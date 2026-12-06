@@ -2601,6 +2601,23 @@ header {
   box-shadow: 0 0 30px rgba(255, 188, 82, 0.42);
 }
 
+@keyframes royalBtnGlow {
+  0%, 100% {
+    box-shadow: 0 0 22px rgba(255, 200, 78, 0.34), inset 0 1px 0 rgba(255, 245, 200, 0.35);
+    border-color: rgba(255, 214, 108, 0.72);
+  }
+  50% {
+    box-shadow: 0 0 34px rgba(255, 214, 96, 0.56), inset 0 1px 0 rgba(255, 250, 224, 0.55);
+    border-color: rgba(255, 234, 156, 0.95);
+  }
+}
+
+.legend-summon-btn.is-reigning {
+  background: linear-gradient(135deg, rgba(255, 198, 72, 0.34), rgba(255, 148, 48, 0.22));
+  color: #fff8de;
+  animation: royalBtnGlow 2.6s ease-in-out infinite;
+}
+
 /* ===========================
    Download Banner & Footer
    =========================== */
