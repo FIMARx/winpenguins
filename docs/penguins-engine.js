@@ -146,13 +146,16 @@
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
   let sceneryDirty = true;
   let lastSceneryDrawMs = 0;
-  let surfacesDirty = true;
-  let lastSurfaceScanMs = 0;
+  let surfacesLayoutDirty = true;
+  let lastSyncedScrollY = window.scrollY || 0;
+  let topbarSafeY = isCompactViewport ? 62 : 74;
 
   function resizeCanvases() {
     viewW = window.innerWidth;
     viewH = window.innerHeight;
     isCompactViewport = viewW <= 768;
+    const topbarEl = document.querySelector(".topbar");
+    topbarSafeY = topbarEl ? Math.ceil(topbarEl.getBoundingClientRect().height) + 10 : (isCompactViewport ? 62 : 74);
     const rawDpr = window.devicePixelRatio || 1;
     const bgDpr = isCompactViewport ? 1 : Math.min(rawDpr, 1.5);
     const colDpr = isCompactViewport ? Math.min(rawDpr, 1.25) : Math.min(rawDpr, 2);
@@ -172,12 +175,20 @@
     });
 
     sceneryDirty = true;
-    surfacesDirty = true;
+    surfacesLayoutDirty = true;
   }
 
   resizeCanvases();
   window.addEventListener("resize", resizeCanvases, { passive: true });
-  window.addEventListener("scroll", () => { surfacesDirty = true; }, { passive: true });
+  window.addEventListener("load", () => { surfacesLayoutDirty = true; }, { passive: true });
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => { surfacesLayoutDirty = true; });
+  }
+  document.addEventListener("toggle", () => { surfacesLayoutDirty = true; }, true);
+  const mainEl = document.querySelector("main");
+  if (mainEl && typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => { surfacesLayoutDirty = true; }).observe(mainEl);
+  }
 
   // ===========================
   // Snow Engine
@@ -205,39 +216,144 @@
   }
 
   // ===========================
-  // DOM Surface Tracking
+  // DOM Surface Tracking (Document-Space Cache + Zero-Lag Scroll Sync)
   // ===========================
   const surfaceElements = Array.from(document.querySelectorAll("[data-penguin-surface='true']"));
+  let surfaceDocs = [];
   let cachedSurfaces = [];
 
-  function refreshSurfaces(force = false) {
-    if (!force && (!surfacesDirty || (simSettings && !simSettings.walkOnCards))) {
-      return;
-    }
-    const now = performance.now();
-    if (!force && now - lastSurfaceScanMs < 110) {
-      return;
-    }
-    lastSurfaceScanMs = now;
-    surfacesDirty = false;
-
-    const list = [];
+  function measureSurfaceDocs() {
+    const sy = window.scrollY || 0;
+    const docs = [];
     for (let i = 0; i < surfaceElements.length; i++) {
       const el = surfaceElements[i];
       const rect = el.getBoundingClientRect();
-      if (rect.width < 120 || rect.bottom < 0 || rect.top > viewH - 50) continue;
-      list.push({
+      docs.push({
         id: i,
+        docTop: rect.top + sy,
+        docBottom: rect.bottom + sy,
         left: rect.left + 12,
         right: rect.right - 12,
-        top: rect.top,
-        bottom: rect.bottom,
         rawLeft: rect.left,
         rawRight: rect.right,
+        width: rect.width,
+        top: rect.top,
+        bottom: rect.bottom,
         isShowcase: el.classList.contains("showcase-window")
       });
     }
+    surfaceDocs = docs;
+    surfacesLayoutDirty = false;
+  }
+
+  function syncAnchoredEntitiesToScroll(deltaScrollY, topSafe, bottomSafe, floorY) {
+    if (typeof penguins === "undefined") return;
+    for (let i = 0; i < penguins.length; i++) {
+      const p = penguins[i];
+      if (p.surfaceId === null || p.surfaceId === -1) continue;
+
+      if (p.state === "walker" || p.state === "nap") {
+        const surf = simSettings.walkOnCards ? findSurfaceById(p.surfaceId) : null;
+        if (surf) {
+          p.y = surf.top;
+          p.x = Math.max(surf.left, Math.min(surf.right, p.x));
+        } else {
+          const rawDoc = surfaceDocs[p.surfaceId];
+          const liveTop = rawDoc ? rawDoc.top : topSafe;
+          if (liveTop > bottomSafe) {
+            p.surfaceId = -1;
+            p.y = floorY;
+            p.state = "walker";
+          } else {
+            p.surfaceId = null;
+            p.state = "floater";
+            p.y = Math.max(topSafe + 4, Math.min(floorY - 24, liveTop));
+            p.vy = 56;
+            p.stateTimer = 0;
+          }
+        }
+      } else if (p.state === "climber") {
+        if (deltaScrollY !== 0) {
+          p.y -= deltaScrollY;
+        }
+        const rawDoc = surfaceDocs[p.surfaceId];
+        if (!simSettings.walkOnCards || !rawDoc || p.y < topSafe || p.y > floorY) {
+          p.surfaceId = null;
+          p.state = "floater";
+          p.y = Math.max(topSafe + 4, Math.min(floorY - 24, p.y));
+          p.vy = 56;
+          p.stateTimer = 0;
+        } else {
+          p.x = p.climbWallSide === 0 ? rawDoc.rawLeft - p.size * 0.25 : rawDoc.rawRight + p.size * 0.25;
+        }
+      }
+    }
+
+    for (let i = 0; i < fishes.length; i++) {
+      const f = fishes[i];
+      if (!f.landed || f.surfaceId === null || f.surfaceId === -1) continue;
+      const surf = simSettings.walkOnCards ? findSurfaceById(f.surfaceId) : null;
+      if (surf && f.x >= surf.left && f.x <= surf.right) {
+        f.y = surf.top;
+      } else {
+        f.landed = false;
+        f.surfaceId = null;
+      }
+    }
+
+    for (let i = 0; i < trampolines.length; i++) {
+      const t = trampolines[i];
+      if (!t.landed || t.surfaceId === null || t.surfaceId === -1) continue;
+      const surf = simSettings.walkOnCards ? findSurfaceById(t.surfaceId) : null;
+      if (surf && t.x >= surf.left + 20 && t.x <= surf.right - 20) {
+        t.y = surf.top;
+      } else {
+        t.landed = false;
+        t.surfaceId = null;
+      }
+    }
+
+    if (portalPair) {
+      [portalPair.a, portalPair.b].forEach((pt) => {
+        if (pt.surfaceId === null || pt.surfaceId === -1) return;
+        const surf = simSettings.walkOnCards ? findSurfaceById(pt.surfaceId) : null;
+        if (surf && pt.x >= surf.left && pt.x <= surf.right) {
+          pt.y = surf.top;
+        } else {
+          pt.surfaceId = -1;
+          pt.y = floorY;
+        }
+      });
+    }
+  }
+
+  function refreshSurfaces(forceLayout = false) {
+    const didMeasure = forceLayout || surfacesLayoutDirty || surfaceDocs.length === 0;
+    if (didMeasure) {
+      measureSurfaceDocs();
+    }
+    const sy = window.scrollY || 0;
+    const deltaScrollY = sy - lastSyncedScrollY;
+    lastSyncedScrollY = sy;
+
+    const floorY = getFloorY();
+    const topSafe = topbarSafeY;
+    const bottomSafe = floorY - 34;
+
+    const list = [];
+    for (let i = 0; i < surfaceDocs.length; i++) {
+      const d = surfaceDocs[i];
+      d.top = d.docTop - sy;
+      d.bottom = d.docBottom - sy;
+      if (d.width < 120) continue;
+      if (d.top < topSafe || d.top > bottomSafe) continue;
+      list.push(d);
+    }
     cachedSurfaces = list;
+
+    if (deltaScrollY !== 0 || didMeasure) {
+      syncAnchoredEntitiesToScroll(deltaScrollY, topSafe, bottomSafe, floorY);
+    }
   }
 
   function getFloorY() {
@@ -1123,8 +1239,8 @@
 
       // Climber state (climbing side of a card up onto its top edge)
       if (p.state === "climber") {
-        const surf = findSurfaceById(p.surfaceId);
-        if (!surf) {
+        const surf = simSettings.walkOnCards ? surfaceDocs[p.surfaceId] : null;
+        if (!surf || surf.top < topbarSafeY || p.y < topbarSafeY || p.y > floorY) {
           p.state = "floater";
           p.surfaceId = null;
           continue;
@@ -1150,7 +1266,7 @@
         if (p.surfaceId === -1) {
           p.y = floorY;
         } else {
-          const surf = findSurfaceById(p.surfaceId);
+          const surf = simSettings.walkOnCards ? findSurfaceById(p.surfaceId) : null;
           if (surf) p.y = surf.top;
           else { p.state = "floater"; p.surfaceId = null; continue; }
         }
@@ -1973,7 +2089,7 @@
   function drawSnowCap() {
     if (isCompactViewport || REDUCED_MOTION || !simSettings.walkOnCards) return;
     const showcase = cachedSurfaces.find((s) => s.isShowcase);
-    if (!showcase || showcase.top < 54 || showcase.top > viewH - 40) return;
+    if (!showcase || showcase.top < topbarSafeY || showcase.top > viewH - 40) return;
 
     let maxH = 0;
     for (let i = 0; i < SNOW_CAP_BINS; i++) {
@@ -2312,6 +2428,14 @@
     pointer.hoveredPenguin = null;
   });
 
+  // Zero-lag synchronous repaint on scroll so card-anchored penguins & toys stay pixel-locked
+  window.addEventListener("scroll", () => {
+    refreshSurfaces(false);
+    if (spritesReady && !document.hidden) {
+      renderColony(performance.now() / 1000);
+    }
+  }, { passive: true });
+
   // ===========================
   // Main Loop
   // ===========================
@@ -2393,6 +2517,7 @@
         if (desktopImg) desktopImg.classList.toggle("is-visible", !isOptions);
         if (optionsPanel) optionsPanel.classList.toggle("is-visible", isOptions);
         if (showcaseBody) showcaseBody.classList.toggle("is-options-mode", isOptions);
+        surfacesLayoutDirty = true;
         if (showcaseFooter) {
           showcaseFooter.innerHTML = isOptions
             ? "Live Interactive Demo — tweak any slider, preset, or Colony Roster entry to control the penguins roaming this page!"
@@ -3510,7 +3635,7 @@
     }
 
     if (prev.walkOnCards !== simSettings.walkOnCards) {
-      surfacesDirty = true;
+      surfacesLayoutDirty = true;
     }
 
     if (!simSettings.walkOnCards) {
