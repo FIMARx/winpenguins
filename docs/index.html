@@ -6,6 +6,18 @@
   <title>WinPenguins — Classic Desktop Companions, Rebuilt for Windows 11</title>
   <meta name="description" content="Hardware-accelerated desktop penguins for Windows 10 &amp; 11 with 100 unique personalities, Direct2D + DirectComposition 240 Hz rendering, desktop toys, and falling snow. Free and open source (GPL v2).">
   <meta name="theme-color" content="#0b1324">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="WinPenguins">
+  <meta property="og:title" content="WinPenguins — Classic Desktop Companions, Rebuilt for Windows 11">
+  <meta property="og:description" content="Hardware-accelerated desktop penguins for Windows 10 &amp; 11 with 100 unique personalities, 240 Hz Direct2D + DirectComposition rendering, desktop toys, and falling snow.">
+  <meta property="og:url" content="https://fimarx.com/winpenguins/">
+  <meta property="og:image" content="https://fimarx.com/winpenguins/assets/og-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="WinPenguins — Classic Desktop Companions, Rebuilt for Windows 11">
+  <meta name="twitter:description" content="100 unique personalities, 240 Hz Direct2D + DirectComposition overlays, desktop toys, and falling snow. Free &amp; open source.">
+  <meta name="twitter:image" content="https://fimarx.com/winpenguins/assets/og-card.png">
   <link rel="icon" type="image/png" href="./assets/sprites/icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -30,16 +42,23 @@
   <!-- Top Navigation -->
   <header class="topbar">
     <div class="container topbar__inner">
-      <a class="brand" href="#top" aria-label="WinPenguins Home">
-        <img src="./assets/sprites/icon.png" alt="" width="28" height="28" class="brand__icon">
-        <span class="brand__name">WinPenguins</span>
-        <span class="version-pill" id="nav-version-pill">v2.3.1</span>
-      </a>
+      <div class="brand-group">
+        <a class="brand" href="#top" aria-label="WinPenguins Home">
+          <img src="./assets/sprites/icon.png" alt="" width="28" height="28" class="brand__icon">
+          <span class="brand__name">WinPenguins</span>
+        </a>
+        <button type="button" class="version-pill" id="nav-version-pill" data-open-changelog title="See what's new in v2.3.1">v2.3.1</button>
+      </div>
 
       <nav class="topnav" aria-label="Primary navigation">
         <a href="#features" class="topnav__link">Features</a>
         <a href="#story" class="topnav__link">The Story</a>
+        <a href="#faq" class="topnav__link">FAQ</a>
         <a href="https://github.com/FIMARx/winpenguins" target="_blank" rel="noopener noreferrer" class="topnav__link">Source</a>
+        <button type="button" class="sky-pill-btn" id="btn-sky-top" data-sky-cycle title="Switch sky atmosphere">
+          <span data-sky-icon aria-hidden="true">🌙</span>
+          <span data-sky-label>Night</span>
+        </button>
         <a href="https://github.com/FIMARx/winpenguins/releases/latest/download/WinPenguins.exe" class="topnav__cta" data-download-link>
           Download
         </a>
@@ -115,9 +134,9 @@
           <span class="meta-dot" aria-hidden="true">·</span>
           <span>100% offline &amp; zero telemetry</span>
           <span class="meta-dot" aria-hidden="true">·</span>
-          <a href="https://github.com/FIMARx/winpenguins/releases" target="_blank" rel="noopener noreferrer" id="releases-link">Releases &amp; SHA-256</a>
+          <button type="button" class="text-link-btn" data-open-changelog>What&rsquo;s new in v2.3.1</button>
           <span class="meta-dot" aria-hidden="true">·</span>
-          <button type="button" class="text-link-btn" id="smartscreen-info-btn">SmartScreen note</button>
+          <button type="button" class="text-link-btn" id="smartscreen-info-btn">SmartScreen &amp; SHA-256</button>
         </div>
 
         <!-- Live Interactive Desktop Preview Window (penguins actually walk across this titlebar!) -->
@@ -125,7 +144,7 @@
           <div class="showcase-window__bar">
             <div class="showcase-window__title">
               <img src="./assets/sprites/icon.png" alt="" width="16" height="16">
-              <span>WinPenguins v2.3.1 — Live Preview</span>
+              <span id="showcase-title-text">WinPenguins v2.3.1 — Live Preview</span>
             </div>
             <div class="showcase-window__tabs" role="tablist" aria-label="Preview view">
               <button type="button" class="win-tab is-active" role="tab" aria-selected="true" data-preview="desktop">
@@ -395,6 +414,7 @@
                       <div class="fo-chip-strip">
                         <button type="button" class="fo-btn" id="fo-toy-fish">Drop Fish</button>
                         <button type="button" class="fo-btn" id="fo-toy-trampoline">Trampoline</button>
+                        <button type="button" class="fo-btn" id="fo-toy-portals">Twin Portals</button>
                         <button type="button" class="fo-btn" id="fo-toy-clear">Clear Toys</button>
                         <button type="button" class="fo-btn" id="fo-toy-scatter">Scatter All</button>
                       </div>
@@ -522,6 +542,18 @@
                           <option value="light">Light (Windows 11)</option>
                         </select>
                       </div>
+                      <div class="fo-divider"></div>
+                      <div class="fo-control-row">
+                        <div>
+                          <div class="fo-row-title">Sky atmosphere</div>
+                          <div class="fo-row-desc">Switch this page&rsquo;s backdrop &amp; winter scenery lighting</div>
+                        </div>
+                        <select class="fo-select" id="fo-sky-theme" aria-label="Sky atmosphere">
+                          <option value="night" selected>Polar Night (Aurora)</option>
+                          <option value="dawn">Arctic Dawn (Twilight)</option>
+                          <option value="day">Winter Day (Crisp Sky)</option>
+                        </select>
+                      </div>
                     </div>
                   </div>
 
@@ -577,7 +609,7 @@
             </div>
           </div>
           <div class="showcase-window__footer">
-            <span id="showcase-footer-hint">Look up — penguins on this page land right on this window bar. Try petting, clicking, or dragging one!</span>
+            <span id="showcase-footer-hint">Look up — penguins land right on this window bar and kick through drifting snow. Try petting, dragging, or right-clicking one!</span>
           </div>
         </div>
       </div>
@@ -646,6 +678,70 @@
             </p>
           </article>
 
+          <!-- Interactive "Meet the Colony" Character Generator -->
+          <article class="glass-card glass-card--wide colony-gen-card" data-penguin-surface="true">
+            <div class="colony-gen">
+              <div class="colony-gen__stage">
+                <span class="colony-gen__slot" id="gen-slot">#002 / 100</span>
+                <canvas id="colony-gen-canvas" width="112" height="104" aria-label="Animated character sprite preview"></canvas>
+              </div>
+              <div class="colony-gen__info">
+                <div class="card-head">
+                  <span class="card-badge">Meet the Colony</span>
+                  <h3 id="gen-name">Mochi</h3>
+                </div>
+                <div class="colony-gen__tags" aria-label="Character traits">
+                  <span class="trait-pill trait-pill--role" id="gen-role">Chef Penguin</span>
+                  <span class="trait-pill trait-pill--temp" id="gen-temp">Grumpy</span>
+                  <span class="trait-pill trait-pill--quirk" id="gen-quirk">Social</span>
+                </div>
+                <p class="card-copy colony-gen__bio" id="gen-bio">
+                  Roll through all 100 real WinPenguins companions &mdash; each combining a unique name, temperament, quirk, and Crew role.
+                </p>
+                <div class="colony-gen__actions">
+                  <button type="button" class="gen-btn gen-btn--secondary" id="btn-gen-roll">🎲 Roll Another</button>
+                  <button type="button" class="gen-btn gen-btn--primary" id="btn-gen-drop">🪂 Drop Onto Page</button>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Custom Themes Showcase Strip -->
+          <article class="glass-card glass-card--wide themes-strip-card" data-penguin-surface="true">
+            <div class="themes-strip__top">
+              <div>
+                <span class="card-badge">Custom Themes</span>
+                <h3>SmoothHD, Classic Pixel, Animated GIF &amp; Aseprite Packs</h3>
+                <p class="card-copy">
+                  Switch live between crisp <strong>SmoothHD (EPX 2&times;)</strong> and retro <strong>Classic</strong> pixel art right here,
+                  or drop your own animated <code>.gif</code> / Aseprite <code>.json</code> sprite packs into the Windows app.
+                </p>
+              </div>
+              <div class="themes-strip__controls" role="group" aria-label="Switch live sprite rendering style">
+                <button type="button" class="temp-chip is-selected" data-theme-switch="SmoothHD" aria-pressed="true">Preview SmoothHD</button>
+                <button type="button" class="temp-chip" data-theme-switch="Classic" aria-pressed="false">Preview Classic</button>
+                <a href="https://github.com/FIMARx/winpenguins#custom-themes" target="_blank" rel="noopener noreferrer" class="themes-guide-link">Theme Pack Guide &rarr;</a>
+              </div>
+            </div>
+            <div class="themes-badges">
+              <span class="format-pill">Built-in <code>SmoothHD</code> (EPX 2&times;)</span>
+              <span class="format-pill">Built-in <code>Classic</code> (32px pixel)</span>
+              <span class="format-pill">Import <code>.gif</code> animations</span>
+              <span class="format-pill">Import <code>Aseprite .json</code></span>
+            </div>
+            <details class="theme-json-details">
+              <summary>View minimal <code>theme.json</code> structure</summary>
+              <pre><code>{
+  "name": "Arctic Fox Pack",
+  "author": "You",
+  "sprites": {
+    "walker": { "file": "walker.png", "frames": 8, "directions": 2 },
+    "floater": { "file": "parachute.gif" }
+  }
+}</code></pre>
+            </details>
+          </article>
+
           <!-- Windows 11 Native Engineering -->
           <article class="glass-card glass-card--wide" data-penguin-surface="true">
             <div class="card-head">
@@ -654,7 +750,7 @@
             </div>
             <p class="card-copy">
               Built with per-monitor <code>PerMonitorV2</code> DPI scaling, 60/120/240&nbsp;Hz waitable-timer pacing,
-              WASAPI <strong>Dance to Music</strong> beat reactivity, custom GIF/Aseprite theme import, and automatic
+              WASAPI <strong>Dance to Music</strong> beat reactivity, right-click Windows 11 Fluent context menus, and automatic
               zero-GPU sleep during fullscreen games, Focus Assist, OBS recording, Battery Saver, and Windows Lock.
             </p>
           </article>
@@ -806,6 +902,10 @@
               Ships as a single self-contained <code>WinPenguins.exe</code> compiled directly from source in GitHub Actions
               with published SHA-256 checksums and WinGet manifests.
             </p>
+            <div class="release-stats-row">
+              <span class="release-stats-pill" id="release-stats-pill">v2.3.1 · 50.1 MB · Standalone win-x64</span>
+              <button type="button" class="text-link-btn" data-open-changelog>Release notes &rarr;</button>
+            </div>
           </div>
           <div class="download-banner__actions">
             <a
@@ -832,18 +932,87 @@
               View Source on GitHub
             </a>
           </div>
+
+          <!-- One-Click Copyable SHA-256 & WinGet Trust Strip -->
+          <div class="trust-strip">
+            <div class="trust-row">
+              <span class="trust-row__label">SHA-256</span>
+              <code class="trust-row__code" id="sha256-code">3160a051820c45f5467ed371d9a75deebfea619cceb0766b8aa7d8f42c10cc32</code>
+              <button type="button" class="copy-btn" data-copy-btn data-copy-target="sha256-code">Copy Hash</button>
+            </div>
+            <div class="trust-row">
+              <span class="trust-row__label">Verify</span>
+              <code class="trust-row__code" id="ps-verify-code">(Get-FileHash .\WinPenguins.exe -Algorithm SHA256).Hash</code>
+              <button type="button" class="copy-btn" data-copy-btn data-copy-target="ps-verify-code">Copy</button>
+            </div>
+            <div class="trust-row">
+              <span class="trust-row__label">WinGet</span>
+              <code class="trust-row__code" id="winget-cmd-code">winget install FIMARx.WinPenguins</code>
+              <button type="button" class="copy-btn" data-copy-btn data-copy-target="winget-cmd-code">Copy</button>
+            </div>
+          </div>
+
           <details class="verify-details" id="smartscreen-details">
-            <summary>Windows SmartScreen &amp; SHA-256 verification</summary>
+            <summary>Windows SmartScreen &amp; WinGet manifest details</summary>
             <div class="verify-details__body">
               <p>
                 Because WinPenguins is free community software built in GitHub Actions without a paid Authenticode certificate
                 yet, Windows Defender SmartScreen may show <em>&ldquo;Windows protected your PC&rdquo;</em> on first launch.
-                Click <strong>More info &rarr; Run anyway</strong>, or verify your binary against
+                Click <strong>More info &rarr; Run anyway</strong>, or compare your file hash against
                 <a href="https://github.com/FIMARx/winpenguins/releases/latest" target="_blank" rel="noopener noreferrer"><code>SHA256SUMS.txt</code></a>
-                before running:
+                and grab the WinGet 1.6.0 manifests directly from the latest GitHub Release.
               </p>
-              <pre><code>(Get-FileHash .\WinPenguins.exe -Algorithm SHA256).Hash</code></pre>
             </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- Quick FAQ Accordion -->
+    <section id="faq" class="section section--faq">
+      <div class="container faq-container">
+        <div class="section-header">
+          <span class="section-kicker">Quick Answers</span>
+          <h2 class="section-title">Frequently asked questions.</h2>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item" data-penguin-surface="true">
+            <summary>Will WinPenguins slow down my games or drain laptop battery?</summary>
+            <p>
+              No. Rendering runs on a lightweight Direct2D + DirectComposition GPU layer that uses minimal resources during
+              normal desktop work, and WinPenguins automatically enters <strong>zero-GPU auto-pause</strong> whenever you
+              launch a fullscreen game, turn on Focus Assist, record with OBS/Streamlabs, enable Windows Battery Saver, or
+              lock your PC.
+            </p>
+          </details>
+
+          <details class="faq-item" data-penguin-surface="true">
+            <summary>Does it collect telemetry or connect to the internet?</summary>
+            <p>
+              WinPenguins is <strong>100% offline by default</strong> with zero analytics, zero accounts, and zero background
+              network calls. The only optional request it ever makes is if you manually click <em>Check for Updates</em>
+              inside the About dialog, which checks the public GitHub Releases API for a newer version.
+            </p>
+          </details>
+
+          <details class="faq-item" data-penguin-surface="true">
+            <summary>Why does Windows SmartScreen warn on first launch?</summary>
+            <p>
+              Free open-source binaries compiled in GitHub Actions don&rsquo;t carry an expensive commercial EV code-signing
+              certificate yet, so Windows SmartScreen flags newly released builds until reputation builds up. Every release
+              is built transparently from public source with a matching <code>SHA256SUMS.txt</code> you can verify in one
+              PowerShell command above.
+            </p>
+          </details>
+
+          <details class="faq-item" data-penguin-surface="true">
+            <summary>How do I uninstall WinPenguins cleanly?</summary>
+            <p>
+              There is no installer, background service, or system clutter. Simply close WinPenguins from the system tray,
+              delete <code>WinPenguins.exe</code>, and optionally remove <code>%APPDATA%\WinPenguins</code> if you also
+              want to clear your saved preferences and <code>colony.json</code> roster.
+            </p>
           </details>
         </div>
       </div>
@@ -862,31 +1031,150 @@
         <strong>Robin Hogan</strong> (XPenguins), and <strong>Joel Fauche</strong> (Pingus artwork).
       </p>
       <div class="site-footer__links">
+        <button type="button" class="text-link-btn footer-link-btn" data-open-changelog>What&rsquo;s New</button>
         <a href="https://github.com/FIMARx/winpenguins" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a href="https://github.com/FIMARx/winpenguins/releases" target="_blank" rel="noopener noreferrer">Releases</a>
-        <a href="https://github.com/FIMARx/winpenguins/blob/master/CHANGES.txt" target="_blank" rel="noopener noreferrer">Changelog</a>
+        <a href="https://github.com/FIMARx/winpenguins/blob/master/CHANGES.txt" target="_blank" rel="noopener noreferrer">Full Changelog</a>
         <a href="https://github.com/FIMARx/winpenguins/blob/master/COPYING.txt" target="_blank" rel="noopener noreferrer">GPL v2 License</a>
       </div>
     </div>
   </footer>
 
-  <!-- Interactive Playground Dock (floating cleanly above the snowy walking shelf) -->
-  <aside class="playground-dock" aria-label="Interactive penguin playground controls">
-    <button type="button" class="dock-btn" id="btn-drop-fish" title="Drop a Fish Snack for nearby penguins">
+  <!-- Interactive Playground Dock (desktop: floating bar; mobile: compact corner Toys toggle above walking penguins!) -->
+  <aside class="playground-dock" id="playground-dock" aria-label="Interactive penguin playground controls">
+    <button type="button" class="mobile-toys-trigger" id="btn-mobile-toys-toggle" aria-expanded="false" aria-controls="dock-drawer">
       <span class="dock-emoji" aria-hidden="true">🐟</span>
-      <span>Drop Fish</span>
+      <span>Toys</span>
     </button>
-    <button type="button" class="dock-btn" id="btn-add-penguin" title="Parachute another penguin onto the page">
-      <span class="dock-emoji" aria-hidden="true">🐧</span>
-      <span>+Penguin</span>
-    </button>
-    <button type="button" class="dock-btn is-active" id="btn-toggle-snow" aria-pressed="true" title="Toggle falling snow">
-      <span class="dock-emoji" aria-hidden="true">❄️</span>
-      <span id="snow-btn-label">Snow</span>
-    </button>
-    <span class="dock-divider" aria-hidden="true"></span>
-    <span class="dock-counter" id="colony-counter">10 roaming</span>
+    <div class="dock-drawer" id="dock-drawer">
+      <button type="button" class="dock-btn" id="btn-drop-fish" title="Drop a Fish Snack for nearby penguins">
+        <span class="dock-emoji" aria-hidden="true">🐟</span>
+        <span>Fish</span>
+      </button>
+      <button type="button" class="dock-btn" id="btn-drop-trampoline" title="Drop a bouncy Trampoline">
+        <span class="dock-emoji" aria-hidden="true">🟢</span>
+        <span>Trampoline</span>
+      </button>
+      <button type="button" class="dock-btn" id="btn-spawn-portals" title="Open linked Twin Portals">
+        <span class="dock-emoji" aria-hidden="true">🌀</span>
+        <span>Portals</span>
+      </button>
+      <button type="button" class="dock-btn" id="btn-add-penguin" title="Parachute another penguin onto the page">
+        <span class="dock-emoji" aria-hidden="true">🐧</span>
+        <span>+Penguin</span>
+      </button>
+      <button type="button" class="dock-btn is-active" id="btn-toggle-snow" aria-pressed="true" title="Toggle falling snow">
+        <span class="dock-emoji" aria-hidden="true">❄️</span>
+        <span id="snow-btn-label">Snow</span>
+      </button>
+      <button type="button" class="dock-btn dock-btn--mobile-sky" id="btn-sky-dock" data-sky-cycle title="Switch sky atmosphere">
+        <span class="dock-emoji" data-sky-icon aria-hidden="true">🌙</span>
+        <span data-sky-label>Night</span>
+      </button>
+      <span class="dock-divider" aria-hidden="true"></span>
+      <span class="dock-counter" id="colony-counter">11 roaming</span>
+    </div>
   </aside>
+
+  <!-- Right-Click Windows 11 Fluent Penguin Context Menu -->
+  <div id="penguin-context-menu" class="penguin-ctx-menu" role="menu" aria-hidden="true" aria-label="Penguin context menu">
+    <div class="ctx-header">
+      <span class="ctx-mood-dot" id="ctx-mood-dot"></span>
+      <div class="ctx-header__text">
+        <div class="ctx-header__title" id="ctx-header-title">Mochi · Cuddly</div>
+        <div class="ctx-header__sub" id="ctx-header-sub">Chef · Foodie · Happy</div>
+      </div>
+    </div>
+    <div class="ctx-sep"></div>
+    <button type="button" class="ctx-item" role="menuitem" data-ctx-action="feed"><span>🐟</span> Feed Fish Here</button>
+    <button type="button" class="ctx-item" role="menuitem" data-ctx-action="trampoline"><span>🟢</span> Drop Trampoline Here</button>
+    <button type="button" class="ctx-item" role="menuitem" data-ctx-action="portals"><span>🌀</span> Spawn Twin Portals</button>
+    <div class="ctx-sep"></div>
+    <button type="button" class="ctx-item" role="menuitem" data-ctx-action="toggle-rename"><span>✏️</span> Rename Penguin&hellip;</button>
+    <div class="ctx-subpanel ctx-rename-row" id="ctx-rename-row">
+      <input type="text" id="ctx-rename-input" class="ctx-input" maxlength="28" placeholder="Custom name..." aria-label="Rename penguin">
+      <button type="button" id="ctx-rename-save" class="ctx-save-btn">Save</button>
+    </div>
+    <button type="button" class="ctx-item ctx-item--has-sub" role="menuitem" data-ctx-action="toggle-roles">
+      <span>👑</span> Change Role <span class="ctx-chevron">▸</span>
+    </button>
+    <div class="ctx-subpanel ctx-chip-grid" id="ctx-roles-panel">
+      <button type="button" class="ctx-chip" data-ctx-role="Normal">Classic</button>
+      <button type="button" class="ctx-chip" data-ctx-role="King">King</button>
+      <button type="button" class="ctx-chip" data-ctx-role="Chef">Chef</button>
+      <button type="button" class="ctx-chip" data-ctx-role="DJ">Party DJ</button>
+      <button type="button" class="ctx-chip" data-ctx-role="Baby">Baby</button>
+      <button type="button" class="ctx-chip" data-ctx-role="Sleepy">Sleepy</button>
+      <button type="button" class="ctx-chip" data-ctx-role="Santa">Santa</button>
+    </div>
+    <button type="button" class="ctx-item ctx-item--has-sub" role="menuitem" data-ctx-action="toggle-temps">
+      <span>✨</span> Change Personality <span class="ctx-chevron">▸</span>
+    </button>
+    <div class="ctx-subpanel ctx-chip-grid" id="ctx-temps-panel">
+      <button type="button" class="ctx-chip" data-ctx-temp="Cuddly">Cuddly</button>
+      <button type="button" class="ctx-chip" data-ctx-temp="Grumpy">Grumpy</button>
+      <button type="button" class="ctx-chip" data-ctx-temp="Shy">Shy</button>
+      <button type="button" class="ctx-chip" data-ctx-temp="ThrillSeeker">Thrill-Seeker</button>
+      <button type="button" class="ctx-chip" data-ctx-temp="Chill">Chill</button>
+      <button type="button" class="ctx-chip" data-ctx-temp="Curious">Curious</button>
+      <button type="button" class="ctx-chip" data-ctx-temp="Dramatic">Dramatic</button>
+      <button type="button" class="ctx-chip" data-ctx-temp="Mischievous">Mischievous</button>
+      <button type="button" class="ctx-chip ctx-chip--wide" data-ctx-action="randomize">🎲 Randomize Character</button>
+    </div>
+    <div class="ctx-sep"></div>
+    <button type="button" class="ctx-item ctx-item--danger" role="menuitem" data-ctx-action="explode"><span>💥</span> Explode! (Poof)</button>
+  </div>
+
+  <!-- "What's New" Changelog Modal -->
+  <div id="changelog-modal" class="wp-modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="changelog-modal-title">
+    <div class="wp-modal__dialog">
+      <div class="wp-modal__head">
+        <div>
+          <span class="card-badge">Release Highlights</span>
+          <h3 id="changelog-modal-title">What&rsquo;s New in WinPenguins</h3>
+        </div>
+        <button type="button" class="wp-modal__close" data-close-modal aria-label="Close release notes">&times;</button>
+      </div>
+      <div class="wp-modal__body">
+        <div class="release-entry">
+          <div class="release-entry__head">
+            <span class="release-tag">v2.3.1</span>
+            <span class="release-title">Baked Frame-Locked Crew Pixel Art</span>
+          </div>
+          <ul>
+            <li>King crown, Chef toque, Party DJ neon headset, Baby Pingu scarf, and Sleepyhead nightcap are now baked directly into per-frame pixel-art sprite sheets (with 6&nbsp;px headroom) that stride naturally in both <strong>SmoothHD (EPX 2&times;)</strong> and <strong>Classic</strong> modes.</li>
+            <li>Zero floating vector hat offsets or clipped pom-poms across all walk &amp; climb frames.</li>
+          </ul>
+        </div>
+
+        <div class="release-entry">
+          <div class="release-entry__head">
+            <span class="release-tag">v2.3.0</span>
+            <span class="release-title">Colony Roster, Custom Names &amp; Update Checker</span>
+          </div>
+          <ul>
+            <li>New <strong>Colony Roster</strong> tab inside Fluent Options to browse active moods, rename favorite penguins (saved in <code>colony.json</code>), and change Crew roles live.</li>
+            <li>Optional, privacy-friendly <strong>Check for Updates</strong> button in About, plus automated GitHub Release <code>SHA256SUMS.txt</code> and WinGet 1.6.0 manifests.</li>
+          </ul>
+        </div>
+
+        <div class="release-entry">
+          <div class="release-entry__head">
+            <span class="release-tag">v2.2.0 – v2.2.1</span>
+            <span class="release-title">100 Unique Characters &amp; Personalities</span>
+          </div>
+          <ul>
+            <li>Up to 100 distinct companions combining unique names, 8 temperaments, and 10 quirks.</li>
+            <li>Gentle cursor petting, hover nameplates with live mood dots, right-click <em>Change Personality</em> menu, and Angry / <code>?</code> / Sparkle emotes.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="wp-modal__foot">
+        <a href="https://github.com/FIMARx/winpenguins/blob/master/CHANGES.txt" target="_blank" rel="noopener noreferrer" class="btn btn--secondary wp-modal__btn">Full CHANGES.txt</a>
+        <a href="https://github.com/FIMARx/winpenguins/releases/latest/download/WinPenguins.exe" class="btn btn--primary wp-modal__btn" data-download-link>Download Latest</a>
+      </div>
+    </div>
+  </div>
 
   <script src="./penguins-engine.js"></script>
   <script src="./options-preview.js"></script>

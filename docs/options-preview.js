@@ -81,6 +81,7 @@
   const scaleSelect = document.getElementById("fo-scale");
   const walkCardsToggle = document.getElementById("fo-walk-cards");
   const uiThemeSelect = document.getElementById("fo-ui-theme");
+  const skyThemeSelect = document.getElementById("fo-sky-theme");
   const themeStyleSelect = document.getElementById("fo-theme-style");
   const previewCaption = document.getElementById("fo-preview-caption");
   const pausedToggle = document.getElementById("fo-paused");
@@ -147,6 +148,7 @@
     if (soundsToggle) soundsToggle.checked = s.actionSounds;
     if (scaleSelect) scaleSelect.value = String(s.spriteScale);
     if (walkCardsToggle) walkCardsToggle.checked = s.walkOnCards;
+    if (skyThemeSelect && s.skyTheme) skyThemeSelect.value = s.skyTheme;
     if (themeStyleSelect) themeStyleSelect.value = s.themeStyle;
     if (previewCaption) previewCaption.textContent = s.themeStyle;
     if (pausedToggle) pausedToggle.checked = s.paused;
@@ -323,6 +325,12 @@
       panel.classList.toggle("is-light", uiThemeSelect.value === "light");
     });
   }
+  if (skyThemeSelect) {
+    skyThemeSelect.addEventListener("change", () => {
+      sim.setSkyTheme(skyThemeSelect.value);
+      showToast(`Switched sky to ${skyThemeSelect.options[skyThemeSelect.selectedIndex]?.text || skyThemeSelect.value}`);
+    });
+  }
   if (themeStyleSelect) {
     themeStyleSelect.addEventListener("change", () => {
       sim.applySettings({ themeStyle: themeStyleSelect.value });
@@ -341,11 +349,13 @@
   // ===========================
   const toyFishBtn = document.getElementById("fo-toy-fish");
   const toyTrampBtn = document.getElementById("fo-toy-trampoline");
+  const toyPortalsBtn = document.getElementById("fo-toy-portals");
   const toyClearBtn = document.getElementById("fo-toy-clear");
   const toyScatterBtn = document.getElementById("fo-toy-scatter");
 
   if (toyFishBtn) toyFishBtn.addEventListener("click", () => { sim.dropFish(); showToast("Dropped Fish Snack!"); });
   if (toyTrampBtn) toyTrampBtn.addEventListener("click", () => { sim.dropTrampoline(); showToast("Dropped Trampoline!"); });
+  if (toyPortalsBtn) toyPortalsBtn.addEventListener("click", () => { sim.spawnPortals(); showToast("Opened Twin Portals!"); });
   if (toyClearBtn) toyClearBtn.addEventListener("click", () => { sim.clearToys(); showToast("Cleared toys"); });
   if (toyScatterBtn) toyScatterBtn.addEventListener("click", () => { sim.scatterAll(); showToast("Scattered colony!"); });
 

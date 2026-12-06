@@ -5,12 +5,41 @@
   const IS_INITIAL_MOBILE = window.innerWidth <= 768;
   const MAX_PENGUINS = 32;
   const INITIAL_PENGUINS = REDUCED_MOTION ? 5 : (IS_INITIAL_MOBILE ? 5 : 11);
+  const DEFAULT_VERSION = "v2.3.1";
+  const DEFAULT_SHA256 = "3160a051820c45f5467ed371d9a75deebfea619cceb0766b8aa7d8f42c10cc32";
 
+  // Exact 100-character roster from WinPenguins PenguinCharacterCatalog
   const NAMES = [
-    "Mochi", "Pebble", "Kipper", "Bloop", "Pippin", "Waffles", "Nori", "Miso",
-    "Sprout", "Biscuit", "Tux", "Fjord", "Nimbus", "Yuzu", "Lumi", "Sora",
-    "Tofu", "Clover", "Pickles", "Otis", "Barnaby", "Puddles", "Juniper", "Ziggy",
-    "Mallow", "Cinder", "Chilly", "Bramble", "Fig", "Marshmallow", "Panko", "Cricket"
+    "Pingu", "Mochi", "Waddles", "Biscuit", "Noodle", "Captain Frost", "Pebbles", "Pip", "Chilly", "Dumpling",
+    "Sprout", "Ziggy", "Snowball", "Barnaby", "Marshmallow", "Pickles", "Tux", "Waffle", "Flipper", "Olive",
+    "Miso", "Nimbus", "Clover", "Yoshi", "Maple", "Gizmo", "Puffin", "Kiwi", "Comet", "Bruno",
+    "Pepper", "Lumi", "Bramble", "Crumb", "Fizz", "Otto", "Echo", "Sundae", "Cosmo", "Suki",
+    "Frosty", "Puddles", "Beans", "Luna", "Tofu", "Jasper", "Popcorn", "Flurry", "Fig", "Boomer",
+    "Nori", "Cinder", "Snickers", "Pippin", "Blizzard", "Cocoa", "Rocco", "Sprinkles", "Tater", "Mitten",
+    "Skittles", "Glacier", "Peanut", "Mango", "Koda", "Socks", "Twix", "Icicle", "Bongo", "Hazel",
+    "Chips", "Yeti", "Berry", "Rolo", "Juno", "Pretzel", "Drift", "Sunny", "Boba", "Bandit",
+    "Gnocchi", "Scout", "Sparky", "Chai", "Pogo", "Fudge", "Zephyr", "Nugget", "Dash", "Velvet",
+    "Smudge", "Zigzag", "Crumpet", "Tinsel", "Munchkin", "Storm", "Pipsqueak", "Kipper", "Tundra", "Pluto"
+  ];
+
+  const QUIRKS = {
+    Foodie: "Can smell a Fish Snack from across the screen and sprints for every treat.",
+    Climber: "Loves scaling window edges to reach the highest titlebar on screen.",
+    Slider: "Takes every excuse to zip swiftly along frosty window ledges.",
+    Social: "Gravitates toward neighboring penguins to waddle in friendly groups.",
+    Loner: "Prefers peaceful solo patrols along the quiet corners of your monitor.",
+    Groovy: "First on the floor whenever music plays — always ready for a beat hop.",
+    Acrobat: "Lives for trampoline launches and dramatic mid-air tumbling flips.",
+    Napper: "Finds the coziest ledge and settles down for serene Zzz power naps.",
+    Explorer: "Restlessly roams every monitor edge and dives headfirst into Twin Portals.",
+    Daydreamer: "Pauses mid-stride to watch drifting snowflakes and glowing auroras."
+  };
+  const QUIRK_KEYS = Object.keys(QUIRKS);
+
+  const SKY_THEMES = [
+    { key: "night", label: "Polar Night", short: "Night", icon: "🌙" },
+    { key: "dawn", label: "Arctic Dawn", short: "Dawn", icon: "🌅" },
+    { key: "day", label: "Winter Day", short: "Day", icon: "☀️" }
   ];
 
   const TEMPERAMENTS = {
@@ -204,7 +233,8 @@
         top: rect.top,
         bottom: rect.bottom,
         rawLeft: rect.left,
-        rawRight: rect.right
+        rawRight: rect.right,
+        isShowcase: el.classList.contains("showcase-window")
       });
     }
     cachedSurfaces = list;
@@ -236,6 +266,7 @@
     spriteScale: 1.0,
     walkOnCards: !IS_INITIAL_MOBILE,
     themeStyle: "SmoothHD",
+    skyTheme: "night",
     paused: false
   };
 
@@ -244,6 +275,7 @@
   }
 
   let simSettings = cloneSettings(DEFAULT_SETTINGS);
+  document.documentElement.dataset.sky = simSettings.skyTheme;
   const listeners = new Set();
 
   function notifyChange() {
@@ -285,6 +317,15 @@
   const fishes = [];
   const trampolines = [];
   const particles = [];
+  let portalPair = null;
+
+  // Desktop-only soft snow drift on top edge of the Live Preview showcase card
+  const SNOW_CAP_BINS = 44;
+  const snowCapHeights = new Float32Array(SNOW_CAP_BINS);
+  for (let i = 0; i < SNOW_CAP_BINS; i++) {
+    const edge = Math.min(i / 4, (SNOW_CAP_BINS - 1 - i) / 4, 1);
+    snowCapHeights[i] = (!IS_INITIAL_MOBILE && !REDUCED_MOTION) ? (1.6 + Math.sin(i * 0.55) * 0.7) * edge : 0;
+  }
 
   function pickRoleFromSettings() {
     if (Math.random() * 100 < simSettings.santaPercent) {
@@ -396,6 +437,9 @@
     const temperament = opts.temperament && TEMPERAMENTS[opts.temperament]
       ? opts.temperament
       : TEMP_KEYS[Math.floor(Math.random() * TEMP_KEYS.length)];
+    const quirk = opts.quirk && QUIRKS[opts.quirk]
+      ? opts.quirk
+      : QUIRK_KEYS[Math.floor(Math.random() * QUIRK_KEYS.length)];
     const role = opts.role || pickRoleFromSettings();
     const scale = role === "Baby" ? 0.78 : 1.0;
     const size = computePenguinSize(role);
@@ -403,15 +447,16 @@
     const y = typeof opts.y === "number" ? opts.y : -size - Math.random() * 140;
 
     const speedBase = role === "Baby" ? 56 : (temperament === "Chill" ? 36 : 48);
-    const defaultName = pickUniqueName();
+    const defaultName = opts.name ? String(opts.name).slice(0, 28) : pickUniqueName();
 
     return {
       id: Math.random().toString(36).slice(2),
       name: defaultName,
       defaultName,
       hasCustomName: false,
-      rolePinned: false,
+      rolePinned: Boolean(opts.rolePinned),
       temperament,
+      quirk,
       role,
       scale,
       size,
@@ -427,6 +472,7 @@
       stateTimer: 0,
       pauseTimer: 0,
       holdTime: 0,
+      portalCooldown: 0,
       mood: temperament === "Grumpy" ? -12 : (temperament === "Cuddly" ? 28 : 14),
       emote: opts.initialEmote || null, // heart | angry | curious | sparkle | zzz | exclaim | note
       emoteTimer: opts.initialEmote ? 1.8 : 0,
@@ -536,9 +582,198 @@
     playChirp(320, 580, 0.09);
   }
 
+  function spawnPortals(anchorX, anchorY, anchorSurfaceId) {
+    const floorY = getFloorY();
+    const visibleSurf = simSettings.walkOnCards
+      ? cachedSurfaces.find((s) => s.top > 110 && s.top < viewH - 130 && (s.right - s.left) > 220)
+      : null;
+
+    let ax, ay, aSurf;
+    let bx, by, bSurf;
+
+    if (typeof anchorX === "number" && typeof anchorY === "number") {
+      ax = Math.max(54, Math.min(viewW - 54, anchorX));
+      ay = anchorY;
+      aSurf = typeof anchorSurfaceId === "number" ? anchorSurfaceId : -1;
+      bx = ax < viewW * 0.5
+        ? Math.max(54, Math.min(viewW - 54, viewW * 0.78))
+        : Math.max(54, Math.min(viewW - 54, viewW * 0.22));
+      by = floorY;
+      bSurf = -1;
+    } else if (visibleSurf) {
+      ax = visibleSurf.left + (visibleSurf.right - visibleSurf.left) * 0.2;
+      ay = visibleSurf.top;
+      aSurf = visibleSurf.id;
+      bx = Math.max(60, Math.min(viewW - 60, viewW * 0.76));
+      by = floorY;
+      bSurf = -1;
+    } else {
+      ax = Math.max(54, viewW * 0.22);
+      ay = floorY;
+      aSurf = -1;
+      bx = Math.min(viewW - 54, viewW * 0.78);
+      by = floorY;
+      bSurf = -1;
+    }
+
+    portalPair = {
+      a: { x: ax, y: ay, surfaceId: aSurf, color: "#38c0ff", glow: "rgba(56, 192, 255, 0.42)", phase: 0 },
+      b: { x: bx, y: by, surfaceId: bSurf, color: "#ff8c3a", glow: "rgba(255, 140, 58, 0.42)", phase: Math.PI },
+      life: 38
+    };
+    spawnSparkles(ax, ay - 26, "#38c0ff", 10);
+    spawnSparkles(bx, by - 26, "#ff8c3a", 10);
+    playChirp(420, 1080, 0.14);
+  }
+
+  function stepPortals(dt) {
+    if (!portalPair) return;
+    portalPair.life -= dt;
+    if (portalPair.life <= 0) {
+      portalPair = null;
+      return;
+    }
+    const floorY = getFloorY();
+    [portalPair.a, portalPair.b].forEach((pt) => {
+      pt.phase += dt * 4.4;
+      if (pt.surfaceId === -1) {
+        pt.y = floorY;
+        pt.x = Math.max(46, Math.min(viewW - 46, pt.x));
+      } else {
+        const surf = simSettings.walkOnCards ? findSurfaceById(pt.surfaceId) : null;
+        if (surf && pt.x >= surf.left && pt.x <= surf.right) {
+          pt.y = surf.top;
+        } else {
+          pt.surfaceId = -1;
+          pt.y = floorY;
+        }
+      }
+    });
+  }
+
+  function stepSnowCap(dt) {
+    if (isCompactViewport || REDUCED_MOTION) return;
+    const showcase = cachedSurfaces.find((s) => s.isShowcase);
+    if (!snowEnabled || !simSettings.walkOnCards) {
+      for (let i = 0; i < SNOW_CAP_BINS; i++) {
+        if (snowCapHeights[i] > 0) snowCapHeights[i] = Math.max(0, snowCapHeights[i] - dt * 4.5);
+      }
+      return;
+    }
+    // Gently accumulate frost on random bins when snowing
+    for (let k = 0; k < 2; k++) {
+      const idx = 2 + Math.floor(Math.random() * (SNOW_CAP_BINS - 4));
+      const edge = Math.min(idx / 4, (SNOW_CAP_BINS - 1 - idx) / 4, 1);
+      const maxH = 6.2 * edge;
+      snowCapHeights[idx] = Math.min(maxH, snowCapHeights[idx] + dt * 0.42);
+    }
+    // Subtle smoothing so drifts look organic
+    for (let i = 1; i < SNOW_CAP_BINS - 1; i++) {
+      snowCapHeights[i] = snowCapHeights[i] * 0.992 + (snowCapHeights[i - 1] + snowCapHeights[i + 1]) * 0.004;
+    }
+    // Footstep scatter wherever penguins stroll across the showcase titlebar
+    if (showcase && showcase.right > showcase.left + 60) {
+      const span = showcase.right - showcase.left;
+      for (let pIdx = 0; pIdx < penguins.length; pIdx++) {
+        const p = penguins[pIdx];
+        if (p.state !== "walker" || p.surfaceId !== showcase.id) continue;
+        const frac = (p.x - showcase.left) / span;
+        const bin = Math.floor(frac * (SNOW_CAP_BINS - 1));
+        if (bin >= 1 && bin < SNOW_CAP_BINS - 1 && snowCapHeights[bin] > 1.35) {
+          snowCapHeights[bin] *= 0.45;
+          snowCapHeights[bin - 1] *= 0.78;
+          snowCapHeights[bin + 1] *= 0.78;
+          if (particles.length < 70 && Math.random() < 0.55) {
+            particles.push({
+              x: p.x - (p.dir === 1 ? 8 : -8),
+              y: showcase.top - 2,
+              vx: (p.dir === 1 ? -1 : 1) * (16 + Math.random() * 26),
+              vy: -28 - Math.random() * 26,
+              life: 0.45 + Math.random() * 0.25,
+              maxLife: 0.7,
+              color: "rgba(232, 246, 255, 0.92)",
+              r: 1.5 + Math.random() * 1.4
+            });
+          }
+        }
+      }
+    }
+  }
+
+  function explodePenguin(id) {
+    const idx = penguins.findIndex((x) => x.id === id);
+    if (idx < 0) return;
+    const p = penguins[idx];
+    const cx = p.x;
+    const cy = p.y - p.size * 0.45;
+    const palette = ["#5ecaff", "#ffab42", "#ff6296", "#48d994", "#ffffff", "#ffd866"];
+    for (let i = 0; i < 24; i++) {
+      const angle = (Math.PI * 2 * i) / 24 + Math.random() * 0.3;
+      const spd = 65 + Math.random() * 155;
+      particles.push({
+        x: cx,
+        y: cy,
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd - 60,
+        life: 0.65 + Math.random() * 0.45,
+        maxLife: 1.1,
+        color: palette[i % palette.length],
+        r: 2.1 + Math.random() * 2.5
+      });
+    }
+    if (pointer.draggedPenguin === p) pointer.draggedPenguin = null;
+    if (pointer.hoveredPenguin === p) pointer.hoveredPenguin = null;
+    penguins.splice(idx, 1);
+    playChirp(220, 90, 0.14);
+    updateCounter();
+    notifyChange();
+
+    // Gently parachute a replacement back into the colony after a beat
+    window.setTimeout(() => {
+      if (penguins.length < simSettings.penguinCount) {
+        const fresh = createPenguin({
+          x: 70 + Math.random() * Math.max(100, viewW - 140),
+          y: 56,
+          initialState: "floater",
+          initialEmote: "sparkle",
+          highlightName: true
+        });
+        penguins.push(fresh);
+        updateCounter();
+        notifyChange();
+      }
+    }, 1450);
+  }
+
+  function spawnNamedPenguin(opts = {}) {
+    if (penguins.length >= MAX_PENGUINS) {
+      penguins.shift();
+    }
+    const p = createPenguin({
+      name: opts.name,
+      temperament: opts.temperament,
+      quirk: opts.quirk,
+      role: opts.role,
+      rolePinned: Boolean(opts.role),
+      x: typeof opts.x === "number" ? opts.x : (viewW * 0.5 + (-150 + Math.random() * 300)),
+      y: typeof opts.y === "number" ? opts.y : 68,
+      initialState: "floater",
+      initialEmote: opts.temperament === "Grumpy" ? "angry" : (opts.temperament === "Cuddly" ? "heart" : "sparkle"),
+      highlightName: true
+    });
+    penguins.push(p);
+    simSettings.penguinCount = penguins.length;
+    spawnSparkles(p.x, p.y + 12, "#5ecaff", 8);
+    playChirp(520, 880, 0.09);
+    updateCounter();
+    notifyChange();
+    return p;
+  }
+
   function clearToys() {
     fishes.length = 0;
     trampolines.length = 0;
+    portalPair = null;
   }
 
   function scatterAll() {
@@ -706,6 +941,7 @@
       if (p.emoteTimer > 0) p.emoteTimer = Math.max(0, p.emoteTimer - dt);
       if (p.petCooldown > 0) p.petCooldown = Math.max(0, p.petCooldown - dt);
       if (p.highlightTimer > 0) p.highlightTimer = Math.max(0, p.highlightTimer - dt);
+      if (p.portalCooldown > 0) p.portalCooldown = Math.max(0, p.portalCooldown - dt);
 
       // Smooth hop spring
       if (p.hopOffset < 0 || p.hopVy !== 0) {
@@ -904,6 +1140,34 @@
       }
       if (bounced) continue;
 
+      // Twin Portal teleport check!
+      if (portalPair && p.portalCooldown <= 0) {
+        const portals = [
+          [portalPair.a, portalPair.b],
+          [portalPair.b, portalPair.a]
+        ];
+        let warped = false;
+        for (let k = 0; k < 2; k++) {
+          const src = portals[k][0];
+          const dst = portals[k][1];
+          if (Math.abs(p.x - src.x) < 20 && Math.abs(p.y - src.y) < 34) {
+            spawnSparkles(src.x, src.y - 24, src.color, 9);
+            p.x = Math.max(30, Math.min(viewW - 30, dst.x + (p.dir === 1 ? 22 : -22)));
+            p.y = dst.y;
+            p.surfaceId = dst.surfaceId;
+            p.hopVy = -145;
+            p.portalCooldown = 2.1;
+            p.mood = Math.min(50, p.mood + 10);
+            showEmote(p, "sparkle", 1.5);
+            spawnSparkles(dst.x, dst.y - 24, dst.color, 11);
+            playChirp(520, 1120, 0.11);
+            warped = true;
+            break;
+          }
+        }
+        if (warped) continue;
+      }
+
       // Fish snack seeking (same vertical band!)
       let targetFish = null;
       let bestFishDist = 420;
@@ -1095,8 +1359,15 @@
       const tierTop = canopyBase - canopyH * Math.min(1, frac * 0.72 + 0.44);
       const halfW = (width * 0.5) * (1 - frac * 0.62);
 
-      // Deep Nordic spruce bough
-      g.fillStyle = t % 2 === 0 ? "#132f45" : "#183b54";
+      // Deep Nordic spruce bough (tinted softly by sky atmosphere)
+      const sky = simSettings.skyTheme || "night";
+      if (sky === "day") {
+        g.fillStyle = t % 2 === 0 ? "#1b4a59" : "#225c6e";
+      } else if (sky === "dawn") {
+        g.fillStyle = t % 2 === 0 ? "#1f2e4c" : "#283a5c";
+      } else {
+        g.fillStyle = t % 2 === 0 ? "#132f45" : "#183b54";
+      }
       g.beginPath();
       g.moveTo(x, tierTop);
       g.lineTo(x + halfW, tierBottom);
@@ -1205,7 +1476,9 @@
   function drawLantern(g, x, baseY, height, nowSec) {
     g.save();
     const lampY = baseY - height;
-    const pulse = 0.9 + 0.1 * Math.sin(nowSec * 2.5 + x * 0.02);
+    const sky = simSettings.skyTheme || "night";
+    const glowScale = sky === "day" ? 0.18 : (sky === "dawn" ? 0.65 : 1.0);
+    const pulse = (0.9 + 0.1 * Math.sin(nowSec * 2.5 + x * 0.02)) * glowScale;
 
     // Warm golden halo
     const halo = g.createRadialGradient(x, lampY, 2, x, lampY, 46);
@@ -1347,9 +1620,12 @@
     const floorY = getFloorY();
     const wideDesktop = viewW >= 1180;
     const mediumScreen = viewW >= 780;
+    const sky = simSettings.skyTheme || "night";
 
     // 1. Soft distant snow dunes along the bottom edge
-    g.fillStyle = "rgba(20, 36, 62, 0.72)";
+    g.fillStyle = sky === "day"
+      ? "rgba(86, 134, 178, 0.56)"
+      : (sky === "dawn" ? "rgba(62, 46, 86, 0.66)" : "rgba(20, 36, 62, 0.72)");
     g.beginPath();
     g.moveTo(0, viewH);
     g.lineTo(0, floorY - 12);
@@ -1396,9 +1672,19 @@
 
     // 3. Sculpted frosted snow ground shelf where penguins stroll
     const snowGrad = g.createLinearGradient(0, floorY - 5, 0, viewH);
-    snowGrad.addColorStop(0, "rgba(228, 244, 255, 0.88)");
-    snowGrad.addColorStop(0.35, "rgba(186, 218, 246, 0.78)");
-    snowGrad.addColorStop(1, "rgba(128, 168, 214, 0.72)");
+    if (sky === "day") {
+      snowGrad.addColorStop(0, "rgba(244, 251, 255, 0.96)");
+      snowGrad.addColorStop(0.35, "rgba(214, 236, 252, 0.9)");
+      snowGrad.addColorStop(1, "rgba(170, 206, 238, 0.86)");
+    } else if (sky === "dawn") {
+      snowGrad.addColorStop(0, "rgba(246, 236, 248, 0.9)");
+      snowGrad.addColorStop(0.35, "rgba(206, 198, 232, 0.8)");
+      snowGrad.addColorStop(1, "rgba(138, 138, 186, 0.74)");
+    } else {
+      snowGrad.addColorStop(0, "rgba(228, 244, 255, 0.88)");
+      snowGrad.addColorStop(0.35, "rgba(186, 218, 246, 0.78)");
+      snowGrad.addColorStop(1, "rgba(128, 168, 214, 0.72)");
+    }
 
     g.fillStyle = snowGrad;
     g.beginPath();
@@ -1576,6 +1862,89 @@
     ctx.restore();
   }
 
+  function drawPortals(nowSec) {
+    if (!portalPair) return;
+    const fade = portalPair.life < 2 ? Math.max(0, portalPair.life / 2) : 1;
+    [portalPair.a, portalPair.b].forEach((pt) => {
+      const cx = pt.x;
+      const cy = pt.y - 26;
+      const pulse = 1 + Math.sin(nowSec * 5 + pt.phase) * 0.06;
+      ctx.save();
+      ctx.globalAlpha = fade;
+
+      // Ambient outer glow
+      const glow = ctx.createRadialGradient(cx, cy, 4, cx, cy, 34);
+      glow.addColorStop(0, pt.glow);
+      glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 26 * pulse, 34 * pulse, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Deep dark vortex core
+      ctx.fillStyle = "rgba(6, 12, 26, 0.72)";
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 13 * pulse, 23 * pulse, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Shimmering inner swirl ring
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([6, 5]);
+      ctx.lineDashOffset = -(nowSec * 28 + pt.phase * 4);
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 9.5 * pulse, 18 * pulse, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Bright portal rim
+      ctx.strokeStyle = pt.color;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 14 * pulse, 24 * pulse, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.restore();
+    });
+  }
+
+  function drawSnowCap() {
+    if (isCompactViewport || REDUCED_MOTION || !simSettings.walkOnCards) return;
+    const showcase = cachedSurfaces.find((s) => s.isShowcase);
+    if (!showcase || showcase.top < 54 || showcase.top > viewH - 40) return;
+
+    let maxH = 0;
+    for (let i = 0; i < SNOW_CAP_BINS; i++) {
+      if (snowCapHeights[i] > maxH) maxH = snowCapHeights[i];
+    }
+    if (maxH < 0.35) return;
+
+    const span = showcase.right - showcase.left;
+    const step = span / (SNOW_CAP_BINS - 1);
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(showcase.left, showcase.top + 1);
+    for (let i = 0; i < SNOW_CAP_BINS; i++) {
+      const px = showcase.left + i * step;
+      const py = showcase.top - snowCapHeights[i];
+      if (i === 0) {
+        ctx.lineTo(px, py);
+      } else {
+        const prevX = showcase.left + (i - 1) * step;
+        const prevY = showcase.top - snowCapHeights[i - 1];
+        ctx.quadraticCurveTo(prevX, prevY, (prevX + px) * 0.5, (prevY + py) * 0.5);
+      }
+    }
+    ctx.lineTo(showcase.right, showcase.top + 1);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(232, 245, 255, 0.82)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.65)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+  }
+
   const ROLE_WALKER_SHEET = {
     Santa: "santaWalker",
     Sleepy: "sleepyWalker",
@@ -1597,10 +1966,14 @@
     return ROLE_WALKER_SHEET[p.role] || "walker";
   }
 
-  function renderColony() {
+  function renderColony(nowSec) {
     ctx.clearRect(0, 0, viewW, viewH);
 
-    // Draw trampolines & fishes
+    // Subtle snow accumulation along top of the Live Preview bar (desktop only)
+    drawSnowCap();
+
+    // Draw Twin Portals, trampolines & fishes
+    drawPortals(nowSec);
     for (let i = 0; i < trampolines.length; i++) {
       drawTrampoline(trampolines[i]);
     }
@@ -1674,7 +2047,9 @@
   // ===========================
   function isInteractiveTarget(target) {
     if (!target || typeof target.closest !== "function") return false;
-    return Boolean(target.closest("a, button, input, textarea, select, label, summary, [role='button'], [role='tab'], .fluent-options"));
+    return Boolean(target.closest(
+      "a, button, input, textarea, select, label, summary, [role='button'], [role='tab'], .fluent-options, .penguin-ctx-menu, .wp-modal, .playground-dock"
+    ));
   }
 
   function hitTestPenguin(x, y) {
@@ -1849,9 +2224,11 @@
         renderSnow(dt, nowSec);
         stepFishes(dt);
         stepTrampolines(dt);
+        stepPortals(dt);
+        stepSnowCap(dt);
         stepPenguins(dt);
         stepParticles(dt);
-        renderColony();
+        renderColony(nowSec);
       }
     }
 
@@ -1930,11 +2307,54 @@
       });
     });
 
-    // Playground Dock controls
+    // Playground Dock & Collapsible Mobile Toys Drawer
+    const dockEl = document.getElementById("playground-dock");
+    const mobileToggleBtn = document.getElementById("btn-mobile-toys-toggle");
+
+    function closeMobileDock() {
+      if (!dockEl || !mobileToggleBtn) return;
+      dockEl.classList.remove("is-open");
+      mobileToggleBtn.setAttribute("aria-expanded", "false");
+    }
+
+    if (mobileToggleBtn && dockEl) {
+      mobileToggleBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const open = !dockEl.classList.contains("is-open");
+        dockEl.classList.toggle("is-open", open);
+        mobileToggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
+      });
+      document.addEventListener("click", (e) => {
+        if (dockEl.classList.contains("is-open") && !dockEl.contains(e.target)) {
+          closeMobileDock();
+        }
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closeMobileDock();
+      });
+    }
+
     const dropFishBtn = document.getElementById("btn-drop-fish");
     if (dropFishBtn) {
       dropFishBtn.addEventListener("click", () => {
-        dropFish(140 + Math.random() * Math.max(120, viewW - 280), Math.max(90, viewH * 0.25));
+        dropFish(100 + Math.random() * Math.max(120, viewW - 200), Math.max(90, viewH * 0.25));
+        if (isCompactViewport) closeMobileDock();
+      });
+    }
+
+    const dropTrampBtn = document.getElementById("btn-drop-trampoline");
+    if (dropTrampBtn) {
+      dropTrampBtn.addEventListener("click", () => {
+        dropTrampoline(120 + Math.random() * Math.max(120, viewW - 240), Math.max(120, viewH * 0.42));
+        if (isCompactViewport) closeMobileDock();
+      });
+    }
+
+    const spawnPortalsBtn = document.getElementById("btn-spawn-portals");
+    if (spawnPortalsBtn) {
+      spawnPortalsBtn.addEventListener("click", () => {
+        spawnPortals();
+        if (isCompactViewport) closeMobileDock();
       });
     }
 
@@ -1945,7 +2365,7 @@
           penguins.shift();
         }
         const p = createPenguin({
-          x: 80 + Math.random() * Math.max(100, viewW - 160),
+          x: 60 + Math.random() * Math.max(100, viewW - 120),
           y: 66,
           initialState: "floater",
           highlightName: true
@@ -1954,6 +2374,7 @@
         simSettings.penguinCount = penguins.length;
         updateCounter();
         notifyChange();
+        if (isCompactViewport) closeMobileDock();
       });
     }
 
@@ -1973,6 +2394,457 @@
       });
     }
     listeners.add(syncDockSnowButton);
+
+    // Day / Dawn / Polar Night Sky Switchers (Topbar + Mobile Drawer)
+    const skyBtns = document.querySelectorAll("[data-sky-cycle]");
+    function syncSkyButtons() {
+      const meta = SKY_THEMES.find((t) => t.key === simSettings.skyTheme) || SKY_THEMES[0];
+      skyBtns.forEach((btn) => {
+        const ico = btn.querySelector("[data-sky-icon]");
+        const lbl = btn.querySelector("[data-sky-label]");
+        if (ico) ico.textContent = meta.icon;
+        if (lbl) lbl.textContent = meta.short;
+        btn.title = `Sky: ${meta.label} (click to switch)`;
+      });
+    }
+    skyBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        cycleSkyTheme();
+      });
+    });
+    listeners.add(syncSkyButtons);
+    syncSkyButtons();
+
+    // Custom Themes Showcase live style toggle buttons
+    const themeSwitchBtns = document.querySelectorAll("[data-theme-switch]");
+    function syncThemeSwitchButtons() {
+      themeSwitchBtns.forEach((btn) => {
+        const active = btn.getAttribute("data-theme-switch") === simSettings.themeStyle;
+        btn.classList.toggle("is-selected", active);
+        btn.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+    }
+    themeSwitchBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const style = btn.getAttribute("data-theme-switch");
+        if (style) applySettings({ themeStyle: style });
+      });
+    });
+    listeners.add(syncThemeSwitchButtons);
+    syncThemeSwitchButtons();
+
+    // One-click Copy buttons (SHA-256 hash, PowerShell verify command, WinGet)
+    document.querySelectorAll("[data-copy-btn]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const targetId = btn.getAttribute("data-copy-target");
+        const directText = btn.getAttribute("data-copy-text");
+        const text = targetId
+          ? (document.getElementById(targetId)?.textContent || "").trim()
+          : (directText || "").trim();
+        if (!text) return;
+
+        const finishCopy = () => {
+          const orig = btn.getAttribute("data-orig-label") || btn.textContent;
+          btn.setAttribute("data-orig-label", orig);
+          btn.textContent = "Copied!";
+          btn.classList.add("is-copied");
+          window.setTimeout(() => {
+            btn.textContent = orig;
+            btn.classList.remove("is-copied");
+          }, 1800);
+        };
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(finishCopy).catch(() => {
+            fallbackCopyText(text);
+            finishCopy();
+          });
+        } else {
+          fallbackCopyText(text);
+          finishCopy();
+        }
+      });
+    });
+
+    wireChangelogModal();
+    wireCharacterGenerator();
+    wireContextMenu();
+  }
+
+  function fallbackCopyText(text) {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    } catch {
+      // Clipboard blocked
+    }
+  }
+
+  // ===========================
+  // "What's New" Changelog Modal
+  // ===========================
+  function wireChangelogModal() {
+    const modal = document.getElementById("changelog-modal");
+    if (!modal) return;
+    const triggers = document.querySelectorAll("[data-open-changelog]");
+    const closeBtns = modal.querySelectorAll("[data-close-modal]");
+
+    function openModal() {
+      modal.classList.add("is-open");
+      modal.setAttribute("aria-hidden", "false");
+      document.body.style.overflow = "hidden";
+    }
+
+    function closeModal() {
+      modal.classList.remove("is-open");
+      modal.setAttribute("aria-hidden", "true");
+      document.body.style.overflow = "";
+    }
+
+    triggers.forEach((btn) => btn.addEventListener("click", openModal));
+    closeBtns.forEach((btn) => btn.addEventListener("click", closeModal));
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) closeModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && modal.classList.contains("is-open")) {
+        closeModal();
+      }
+    });
+  }
+
+  // ===========================
+  // Interactive "Meet the Colony" Character Generator
+  // ===========================
+  function wireCharacterGenerator() {
+    const canvas = document.getElementById("colony-gen-canvas");
+    const slotEl = document.getElementById("gen-slot");
+    const nameEl = document.getElementById("gen-name");
+    const roleEl = document.getElementById("gen-role");
+    const tempEl = document.getElementById("gen-temp");
+    const quirkEl = document.getElementById("gen-quirk");
+    const bioEl = document.getElementById("gen-bio");
+    const rollBtn = document.getElementById("btn-gen-roll");
+    const dropBtn = document.getElementById("btn-gen-drop");
+    if (!canvas || !nameEl) return;
+
+    const gCtx = canvas.getContext("2d");
+    const GEN_ROLES = ["King", "Chef", "DJ", "Sleepy", "Santa", "Baby", "Normal"];
+    const ROLE_LABELS = {
+      Normal: "Classic",
+      King: "King Penguin",
+      Chef: "Chef Penguin",
+      DJ: "Party DJ",
+      Sleepy: "Sleepyhead",
+      Santa: "Santa Penguin",
+      Baby: "Baby Pingu"
+    };
+
+    let currentChar = null;
+    let animFrame = 0;
+    let lastTs = performance.now();
+
+    function rollCharacter(slotOverride) {
+      const slot = typeof slotOverride === "number"
+        ? ((slotOverride % NAMES.length) + NAMES.length) % NAMES.length
+        : Math.floor(Math.random() * NAMES.length);
+      const tempIdx = slot % TEMP_KEYS.length;
+      const quirkIdx = ((tempIdx * 3) + Math.floor(slot / 8)) % QUIRK_KEYS.length;
+      const role = GEN_ROLES[Math.floor(Math.random() * GEN_ROLES.length)];
+      const tempKey = TEMP_KEYS[tempIdx];
+      const quirkKey = QUIRK_KEYS[quirkIdx];
+
+      currentChar = {
+        slot,
+        name: NAMES[slot],
+        role,
+        temperament: tempKey,
+        quirk: quirkKey
+      };
+
+      if (slotEl) slotEl.textContent = `#${String(slot + 1).padStart(3, "0")} / 100`;
+      if (nameEl) nameEl.textContent = currentChar.name;
+      if (roleEl) roleEl.textContent = ROLE_LABELS[role] || role;
+      if (tempEl) tempEl.textContent = TEMPERAMENTS[tempKey].label;
+      if (quirkEl) quirkEl.textContent = quirkKey;
+      if (bioEl) {
+        bioEl.textContent = `${TEMPERAMENTS[tempKey].blurb} ${QUIRKS[quirkKey]}`;
+      }
+    }
+
+    if (rollBtn) {
+      rollBtn.addEventListener("click", () => {
+        rollCharacter();
+        playChirp(480, 740, 0.06);
+      });
+    }
+
+    if (dropBtn) {
+      dropBtn.addEventListener("click", () => {
+        if (!currentChar) rollCharacter();
+        const rect = dropBtn.getBoundingClientRect();
+        spawnNamedPenguin({
+          name: currentChar.name,
+          temperament: currentChar.temperament,
+          quirk: currentChar.quirk,
+          role: currentChar.role,
+          x: Math.max(60, Math.min(viewW - 60, rect.left + rect.width * 0.5)),
+          y: Math.max(58, Math.min(viewH * 0.35, rect.top - 90))
+        });
+        const orig = dropBtn.textContent;
+        dropBtn.textContent = `Dropped ${currentChar.name}!`;
+        window.setTimeout(() => {
+          dropBtn.textContent = orig;
+        }, 1500);
+      });
+    }
+
+    rollCharacter(1); // Start with Mochi (#002 / 100)!
+
+    let genVisible = true;
+    if (typeof IntersectionObserver !== "undefined") {
+      new IntersectionObserver((entries) => {
+        genVisible = Boolean(entries[0] && entries[0].isIntersecting);
+      }, { rootMargin: "120px" }).observe(canvas);
+    }
+
+    function tickGenCanvas(now) {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      lastTs = now;
+
+      if (!document.hidden && genVisible && gCtx && spritesReady && currentChar) {
+        const sheetKey = ROLE_WALKER_SHEET[currentChar.role] || "walker";
+        const sheet = sprites[sheetKey] || sprites.walker;
+        if (sheet && sheet.img) {
+          animFrame = (animFrame + dt * 8.2) % sheet.frames;
+          const fi = Math.floor(animFrame);
+          const cw = canvas.width;
+          const ch = canvas.height;
+          gCtx.clearRect(0, 0, cw, ch);
+          gCtx.imageSmoothingEnabled = simSettings.themeStyle !== "Classic";
+
+          // Snowy mound shadow
+          gCtx.fillStyle = "rgba(0, 0, 0, 0.35)";
+          gCtx.beginPath();
+          gCtx.ellipse(cw * 0.5, ch - 14, currentChar.role === "Baby" ? 16 : 21, 4.5, 0, 0, Math.PI * 2);
+          gCtx.fill();
+
+          const scaleFactor = currentChar.role === "Baby" ? 0.78 : 1.0;
+          const drawW = Math.round(66 * scaleFactor);
+          const drawH = Math.round(drawW * (sheet.fh / sheet.fw));
+          gCtx.drawImage(
+            sheet.img,
+            fi * sheet.fw,
+            1 * sheet.fh,
+            sheet.fw,
+            sheet.fh,
+            Math.round((cw - drawW) * 0.5),
+            Math.round(ch - 12 - drawH),
+            drawW,
+            drawH
+          );
+        }
+      }
+      requestAnimationFrame(tickGenCanvas);
+    }
+    requestAnimationFrame(tickGenCanvas);
+  }
+
+  // ===========================
+  // Right-Click Windows 11 Fluent Penguin Context Menu
+  // ===========================
+  function wireContextMenu() {
+    const menu = document.getElementById("penguin-context-menu");
+    if (!menu) return;
+
+    const moodDotEl = document.getElementById("ctx-mood-dot");
+    const headerTitleEl = document.getElementById("ctx-header-title");
+    const headerSubEl = document.getElementById("ctx-header-sub");
+    const renameRow = document.getElementById("ctx-rename-row");
+    const renameInput = document.getElementById("ctx-rename-input");
+    const renameSaveBtn = document.getElementById("ctx-rename-save");
+    const rolesWrap = document.getElementById("ctx-roles-panel");
+    const tempsWrap = document.getElementById("ctx-temps-panel");
+
+    let targetPenguinId = null;
+
+    function getTargetPenguin() {
+      return penguins.find((x) => x.id === targetPenguinId) || null;
+    }
+
+    function closeMenu() {
+      menu.classList.remove("is-open");
+      menu.setAttribute("aria-hidden", "true");
+      if (renameRow) renameRow.classList.remove("is-open");
+      if (rolesWrap) rolesWrap.classList.remove("is-open");
+      if (tempsWrap) tempsWrap.classList.remove("is-open");
+      targetPenguinId = null;
+    }
+
+    function refreshMenuHeader(p) {
+      if (!p) return;
+      const tempLabel = TEMPERAMENTS[p.temperament]?.label || p.temperament;
+      const roleLabel = p.role === "Normal" ? "Classic" : p.role;
+      const moodLabel = describeMood(p.mood);
+      if (moodDotEl) {
+        moodDotEl.style.backgroundColor = p.mood >= 32
+          ? "#ff6296"
+          : (p.mood >= 10 ? "#48d994" : (p.mood > -15 ? "#5ecaff" : "#ff635b"));
+      }
+      if (headerTitleEl) headerTitleEl.textContent = `${p.name} · ${tempLabel}`;
+      if (headerSubEl) headerSubEl.textContent = `${roleLabel} · ${p.quirk} · ${moodLabel}`;
+
+      menu.querySelectorAll("[data-ctx-role]").forEach((btn) => {
+        btn.classList.toggle("is-checked", btn.getAttribute("data-ctx-role") === p.role);
+      });
+      menu.querySelectorAll("[data-ctx-temp]").forEach((btn) => {
+        btn.classList.toggle("is-checked", btn.getAttribute("data-ctx-temp") === p.temperament);
+      });
+    }
+
+    function clampMenuPosition(preferredX, preferredY) {
+      const rect = menu.getBoundingClientRect();
+      const mw = rect.width || 262;
+      const mh = rect.height || 310;
+      const curLeft = typeof preferredX === "number" ? preferredX : (parseFloat(menu.style.left) || 10);
+      const curTop = typeof preferredY === "number" ? preferredY : (parseFloat(menu.style.top) || 10);
+      const left = Math.max(10, Math.min(viewW - mw - 10, curLeft));
+      const top = Math.max(10, Math.min(viewH - mh - 10, curTop));
+      menu.style.left = `${left}px`;
+      menu.style.top = `${top}px`;
+    }
+
+    function openMenuAt(p, clientX, clientY) {
+      targetPenguinId = p.id;
+      p.highlightTimer = 3.5;
+      refreshMenuHeader(p);
+      if (renameRow) renameRow.classList.remove("is-open");
+      if (rolesWrap) rolesWrap.classList.remove("is-open");
+      if (tempsWrap) tempsWrap.classList.remove("is-open");
+
+      menu.classList.add("is-open");
+      menu.setAttribute("aria-hidden", "false");
+      clampMenuPosition(clientX + 4, clientY + 4);
+    }
+
+    window.addEventListener("contextmenu", (e) => {
+      if (!simSettings.interactiveMouse || isInteractiveTarget(e.target)) {
+        closeMenu();
+        return;
+      }
+      const hit = hitTestPenguin(e.clientX, e.clientY);
+      if (!hit) {
+        closeMenu();
+        return;
+      }
+      e.preventDefault();
+      openMenuAt(hit, e.clientX, e.clientY);
+    });
+
+    document.addEventListener("pointerdown", (e) => {
+      if (menu.classList.contains("is-open") && !menu.contains(e.target)) {
+        closeMenu();
+      }
+    });
+    window.addEventListener("scroll", closeMenu, { passive: true });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && menu.classList.contains("is-open")) {
+        closeMenu();
+      }
+    });
+
+    // Menu actions
+    menu.addEventListener("click", (e) => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      const p = getTargetPenguin();
+      if (!p) {
+        closeMenu();
+        return;
+      }
+
+      const action = btn.getAttribute("data-ctx-action");
+      const role = btn.getAttribute("data-ctx-role");
+      const temp = btn.getAttribute("data-ctx-temp");
+
+      if (action === "feed") {
+        dropFish(p.x + (p.dir === 1 ? 36 : -36), Math.max(60, p.y - 70));
+        closeMenu();
+      } else if (action === "trampoline") {
+        dropTrampoline(p.x, Math.max(60, p.y - 50));
+        closeMenu();
+      } else if (action === "portals") {
+        spawnPortals(p.x + (p.dir === 1 ? 56 : -56), p.y, p.surfaceId ?? -1);
+        closeMenu();
+      } else if (action === "toggle-rename") {
+        if (renameRow && renameInput) {
+          const open = !renameRow.classList.contains("is-open");
+          renameRow.classList.toggle("is-open", open);
+          clampMenuPosition();
+          if (open) {
+            renameInput.value = p.name;
+            renameInput.focus();
+            renameInput.select();
+          }
+        }
+      } else if (action === "toggle-roles") {
+        if (rolesWrap) rolesWrap.classList.toggle("is-open");
+        if (tempsWrap) tempsWrap.classList.remove("is-open");
+        clampMenuPosition();
+      } else if (action === "toggle-temps") {
+        if (tempsWrap) tempsWrap.classList.toggle("is-open");
+        if (rolesWrap) rolesWrap.classList.remove("is-open");
+        clampMenuPosition();
+      } else if (action === "randomize") {
+        window.WinPenguinsSim.randomizePenguin(p.id);
+        refreshMenuHeader(p);
+        closeMenu();
+      } else if (action === "explode") {
+        explodePenguin(p.id);
+        closeMenu();
+      } else if (role) {
+        window.WinPenguinsSim.setPenguinRole(p.id, role);
+        closeMenu();
+      } else if (temp) {
+        window.WinPenguinsSim.setPenguinTemperament(p.id, temp);
+        closeMenu();
+      }
+    });
+
+    function commitInlineRename() {
+      const p = getTargetPenguin();
+      if (!p || !renameInput) return;
+      window.WinPenguinsSim.renamePenguin(p.id, renameInput.value);
+      closeMenu();
+    }
+    if (renameSaveBtn) renameSaveBtn.addEventListener("click", commitInlineRename);
+    if (renameInput) {
+      renameInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          commitInlineRename();
+        }
+      });
+    }
+  }
+
+  function setSkyTheme(themeKey) {
+    const valid = SKY_THEMES.some((t) => t.key === themeKey);
+    if (!valid) return;
+    applySettings({ skyTheme: themeKey });
+  }
+
+  function cycleSkyTheme() {
+    const idx = SKY_THEMES.findIndex((t) => t.key === simSettings.skyTheme);
+    const next = SKY_THEMES[(idx + 1) % SKY_THEMES.length];
+    applySettings({ skyTheme: next.key });
   }
 
   function applySettings(patch, opts = {}) {
@@ -1990,6 +2862,11 @@
     snowEnabled = Boolean(simSettings.enableSnow);
     if (!snowEnabled) {
       snowCtx.clearRect(0, 0, viewW, viewH);
+    }
+
+    if (prev.skyTheme !== simSettings.skyTheme) {
+      document.documentElement.dataset.sky = simSettings.skyTheme;
+      sceneryDirty = true;
     }
 
     if (simSettings.penguinCount !== penguins.length) {
@@ -2031,10 +2908,13 @@
     notifyChange();
   }
 
-  // Expose live simulation bridge for the interactive Fluent Options UI
+  // Expose live simulation bridge for the interactive Fluent Options UI & widgets
   window.WinPenguinsSim = {
     MAX_PENGUINS,
+    NAMES,
     TEMPERAMENTS,
+    QUIRKS,
+    SKY_THEMES,
     getDefaults: () => cloneSettings(DEFAULT_SETTINGS),
     getSettings: () => cloneSettings(simSettings),
     applySettings,
@@ -2044,6 +2924,11 @@
     },
     dropFish: () => dropFish(),
     dropTrampoline: () => dropTrampoline(),
+    spawnPortals: () => spawnPortals(),
+    spawnNamedPenguin,
+    explodePenguin,
+    setSkyTheme,
+    cycleSkyTheme,
     clearToys,
     scatterAll,
     getSprites: () => sprites,
@@ -2054,6 +2939,7 @@
         defaultName: p.defaultName,
         hasCustomName: p.hasCustomName,
         role: p.role,
+        quirk: p.quirk,
         temperament: p.temperament,
         temperamentLabel: TEMPERAMENTS[p.temperament]?.label || p.temperament,
         mood: p.mood,
@@ -2124,7 +3010,7 @@
     }
   };
 
-  // Optional non-blocking GitHub Release version sync (falls back cleanly to v2.3.0)
+  // Optional non-blocking GitHub Release version, stats & SHA-256 sync (falls back cleanly to v2.3.1)
   function syncLatestReleaseTag() {
     if (window.location.protocol === "file:") return;
     fetch("https://api.github.com/repos/FIMARx/winpenguins/releases/latest", {
@@ -2139,12 +3025,45 @@
         const navPill = document.getElementById("nav-version-pill");
         const heroMeta = document.getElementById("hero-download-meta");
         const footerMeta = document.getElementById("footer-download-meta");
+        const showcaseTitle = document.getElementById("showcase-title-text");
+        const statsPill = document.getElementById("release-stats-pill");
+        const shaCode = document.getElementById("sha256-code");
+
         if (navPill) navPill.textContent = tag;
         if (heroMeta) heroMeta.textContent = `${tag} · Standalone win-x64 .exe`;
         if (footerMeta) footerMeta.textContent = `${tag} · Windows 10 & 11 (x64)`;
+        if (showcaseTitle) showcaseTitle.textContent = `WinPenguins ${tag} — Live Preview`;
+
+        const exeAsset = Array.isArray(data.assets)
+          ? data.assets.find((a) => typeof a.name === "string" && a.name.toLowerCase().endsWith(".exe"))
+          : null;
+        const mb = exeAsset && exeAsset.size ? `${(exeAsset.size / (1024 * 1024)).toFixed(1)} MB` : "50.1 MB";
+        const downloads = exeAsset && typeof exeAsset.download_count === "number" ? exeAsset.download_count : 0;
+        const pubDate = data.published_at
+          ? new Date(data.published_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+          : "";
+
+        if (statsPill) {
+          const parts = [tag, mb];
+          if (downloads >= 5) {
+            parts.push(`${downloads.toLocaleString()} downloads`);
+          } else if (pubDate) {
+            parts.push(`Released ${pubDate}`);
+          }
+          statsPill.textContent = parts.join(" · ");
+        }
+
+        if (shaCode && typeof data.body === "string") {
+          const match = data.body.match(/\b[a-fA-F0-9]{64}\b/);
+          if (match) {
+            shaCode.textContent = match[0].toLowerCase();
+          } else if (tag === DEFAULT_VERSION) {
+            shaCode.textContent = DEFAULT_SHA256;
+          }
+        }
       })
       .catch(() => {
-        // Offline or rate-limited — static fallback stays intact.
+        // Offline or rate-limited — static v2.3.1 fallback stays intact.
       });
   }
 
