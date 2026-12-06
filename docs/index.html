@@ -1044,14 +1044,23 @@
             <summary>Windows SmartScreen &amp; WinGet manifest details</summary>
             <div class="verify-details__body">
               <p>
-                Because WinPenguins is free community software built in GitHub Actions without a paid Authenticode certificate
-                yet, Windows Defender SmartScreen may show <em>&ldquo;Windows protected your PC&rdquo;</em> on first launch.
-                Click <strong>More info &rarr; Run anyway</strong>, or compare your file hash against
+                Free code signing is provided by
+                <a href="https://signpath.io/" target="_blank" rel="noopener noreferrer">SignPath.io</a>,
+                certificate by
+                <a href="https://signpath.org/" target="_blank" rel="noopener noreferrer">SignPath Foundation</a>
+                (see our <a href="https://github.com/FIMARx/winpenguins/blob/master/docs/CODE-SIGNING-POLICY.md" target="_blank" rel="noopener noreferrer">Code Signing &amp; Privacy Policy</a>).
+                If Windows Defender SmartScreen shows <em>&ldquo;Windows protected your PC&rdquo;</em> on an earlier unsigned release,
+                click <strong>More info &rarr; Run anyway</strong>, or compare your file hash against
                 <a href="https://github.com/FIMARx/winpenguins/releases/latest" target="_blank" rel="noopener noreferrer"><code>SHA256SUMS.txt</code></a>
                 and grab the WinGet 1.6.0 manifests directly from the latest GitHub Release.
               </p>
             </div>
           </details>
+          <p class="signpath-note">
+            Free code signing provided by <a href="https://signpath.io/" target="_blank" rel="noopener noreferrer">SignPath.io</a>,
+            certificate by <a href="https://signpath.org/" target="_blank" rel="noopener noreferrer">SignPath Foundation</a> ·
+            <a href="https://github.com/FIMARx/winpenguins/blob/master/docs/CODE-SIGNING-POLICY.md" target="_blank" rel="noopener noreferrer">Code Signing &amp; Privacy Policy</a>
+          </p>
         </div>
       </div>
     </section>

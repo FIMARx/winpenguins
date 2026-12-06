@@ -2707,6 +2707,21 @@ header {
   color: #bceaff;
 }
 
+.signpath-note {
+  grid-column: 1 / -1;
+  margin: -10px 0 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.signpath-note a {
+  color: #9dd9ff;
+}
+
+.signpath-note a:hover {
+  text-decoration: underline;
+}
+
 .site-footer {
   border-top: 1px solid var(--border);
   background: rgba(6, 11, 22, 0.66);

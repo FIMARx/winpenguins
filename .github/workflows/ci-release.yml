@@ -33,18 +33,35 @@ jobs:
       - name: Publish standalone WinPenguins.exe
         run: dotnet publish src/WinPenguins/WinPenguins.csproj -p:PublishProfile=SingleFile -o publish
 
-      - name: Sign WinPenguins.exe with SignPath.io (when enabled)
+      - name: Upload unsigned executable for SignPath provenance
         if: startsWith(github.ref, 'refs/tags/v') && vars.SIGNPATH_ENABLED == 'true'
-        uses: signpath/github-action-submit-signing-request@v1
+        id: upload-unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: WinPenguins-unsigned
+          path: publish/WinPenguins.exe
+          if-no-files-found: error
+
+      - name: Sign WinPenguins.exe with SignPath Foundation (when enabled)
+        if: startsWith(github.ref, 'refs/tags/v') && vars.SIGNPATH_ENABLED == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
           project-slug: ${{ secrets.SIGNPATH_PROJECT_SLUG }}
           signing-policy-slug: ${{ secrets.SIGNPATH_SIGNING_POLICY_SLUG }}
           artifact-configuration-slug: ${{ secrets.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
-          input-artifact-path: publish/WinPenguins.exe
-          output-artifact-path: publish/WinPenguins.exe
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          output-artifact-directory: publish-signed
           wait-for-completion: true
+
+      - name: Replace binary with signed executable
+        if: startsWith(github.ref, 'refs/tags/v') && vars.SIGNPATH_ENABLED == 'true'
+        shell: pwsh
+        run: |
+          $signedExe = Get-ChildItem -Path publish-signed -Filter "WinPenguins.exe" -Recurse | Select-Object -First 1
+          if (-not $signedExe) { throw "Signed WinPenguins.exe not found in publish-signed/" }
+          Copy-Item -Path $signedExe.FullName -Destination "publish\WinPenguins.exe" -Force
 
       - name: Generate SHA-256 checksum
         id: hash

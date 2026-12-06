@@ -40,7 +40,7 @@ Animated penguins drop onto your monitors, stroll across window titlebars and th
 2. Run it directly — it ships as a self-contained single-file `win-x64` binary with no separate `.NET` runtime required.
 
 > [!NOTE]
-> **Windows SmartScreen & Distribution:** Because `WinPenguins.exe` is built from source in [GitHub Actions](.github/workflows/ci-release.yml) without a paid Authenticode code-signing certificate yet, Windows may show *"Windows protected your PC"* on first download. Click **More info → Run anyway** (or right-click → **Properties** → **Unblock**), and optionally verify the download hash against `SHA256SUMS.txt` via `(Get-FileHash .\WinPenguins.exe -Algorithm SHA256).Hash`. Each tagged release also publishes validated WinGet `1.6.0` manifests and includes an opt-in SignPath.io OSS signing hook — see [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
+> **Code Signing & SmartScreen:** Free code signing is provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/) (see our [Code Signing & Privacy Policy](docs/CODE-SIGNING-POLICY.md)). On unsigned builds prior to SignPath activation, Windows may show *"Windows protected your PC"* on first download — click **More info → Run anyway** (or verify `SHA256SUMS.txt` via `(Get-FileHash .\WinPenguins.exe -Algorithm SHA256).Hash`). Each tagged release also publishes validated WinGet `1.6.0` manifests — see [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
 
 ### Option 2 — Run from Source
 
